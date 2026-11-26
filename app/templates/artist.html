@@ -1,0 +1,29 @@
+{% extends 'base.html' %}
+{% from 'icons.html' import icon, PH %}
+{% from 'partials/tracks.html' import track_list with context %}
+{% from 'partials/cards.html' import card_grid %}
+{% block title %}{{ header.title }} — YT Music{% endblock %}
+{% block content %}
+<div class="flex flex-col md:flex-row gap-6 items-end mb-8">
+  <img src="{{ header.image or PH }}" alt="" class="w-36 h-36 md:w-44 md:h-44 rounded-full bg-neutral-800 object-cover shadow-2xl shrink-0">
+  <div class="min-w-0">
+    <div class="text-xs uppercase font-bold tracking-wider text-neutral-400">Artist</div>
+    <h1 class="text-3xl md:text-5xl font-black mt-1 mb-2 break-words">{{ header.title }}</h1>
+    <div class="text-sm text-neutral-400">{{ header.meta }}</div>
+  </div>
+</div>
+
+{% if songs %}
+<div class="flex items-center gap-5 mb-6">
+  <button class="js-play-all w-14 h-14 rounded-full bg-spot text-black flex items-center justify-center hover:scale-105 shadow-xl transition-transform" title="Play top songs">
+    {{ icon('play', 'w-7 h-7') }}
+  </button>
+  <span class="text-sm text-neutral-400">Top songs</span>
+</div>
+{{ track_list(songs, 'artist-top') }}
+{% endif %}
+
+<div class="mt-8">
+  {% for label, cards in shelves %}{{ card_grid(label, cards) }}{% endfor %}
+</div>
+{% endblock %}

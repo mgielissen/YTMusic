@@ -1,0 +1,32 @@
+{% extends 'base.html' %}
+{% from 'icons.html' import icon %}
+{% from 'partials/cards.html' import card_grid, tile %}
+{% block content %}
+{% if ytm_error %}
+<div class="mb-6 flex items-center gap-3 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-300 px-4 py-3 text-sm">
+  {{ icon('warn', 'w-5 h-5 shrink-0') }}<div>{{ ytm_error }} — your local library still works.</div>
+</div>
+{% endif %}
+
+{% if quick %}
+<section class="mb-8">
+  <h2 class="sec-title">Jump back in</h2>
+  <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2">
+    {% for c in quick %}{{ tile(c) }}{% endfor %}
+  </div>
+</section>
+{% endif %}
+
+{% if not quick and not local_pls and not rows %}
+<div class="h-full flex flex-col items-center justify-center text-center text-neutral-400 py-24">
+  <span class="text-spot mb-4">{{ icon('note', 'w-16 h-16') }}</span>
+  <h1 class="text-2xl font-bold text-white mb-2">Welcome to YT Music</h1>
+  <p class="max-w-md mb-6">Ad-free streaming straight from YouTube Music. Search for a song, press play, and it just works — no ads, no video, just audio.</p>
+  <a href="/search" class="bg-spot text-black font-bold rounded-full px-6 py-3 text-sm hover:scale-105 transition-transform">Search music</a>
+</div>
+{% endif %}
+
+{{ card_grid('Your playlists', local_pls, link_all='/library') }}
+{% if history %}{{ card_grid('Recently played', history, link_all='/library') }}{% endif %}
+{% for row in rows %}{{ card_grid(row.title, row.cards) }}{% endfor %}
+{% endblock %}

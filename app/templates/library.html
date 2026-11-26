@@ -1,0 +1,44 @@
+{% extends 'base.html' %}
+{% from 'icons.html' import icon, PH %}
+{% from 'partials/tracks.html' import track_list with context %}
+{% block title %}Your Library — YT Music{% endblock %}
+{% block content %}
+<h1 class="text-2xl font-bold mb-6">Your Library</h1>
+
+<section class="mb-8">
+  <h2 class="sec-title">Playlists</h2>
+  {% if playlists %}
+  <div class="cards grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-4">
+    {% for p in playlists %}
+    <div class="card group relative">
+      <a href="/local/{{ p.id }}">
+        <div class="relative">
+          <img src="{{ p.image or PH }}" alt="" class="w-full aspect-square rounded-lg bg-neutral-800 object-cover shadow-lg">
+        </div>
+        <div class="mt-2 text-sm font-medium truncate">{{ p.name }}</div>
+        <div class="text-xs text-neutral-400 mt-0.5">Playlist • {{ p.items }} tracks</div>
+      </a>
+      <button class="js-del-pl absolute top-2 right-2 bg-black/70 rounded-full p-2 opacity-0 group-hover:opacity-100 hover:text-red-400"
+              data-pid="{{ p.id }}" data-name="{{ p.name }}" title="Delete playlist">{{ icon('trash', 'w-4 h-4') }}</button>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="text-sm text-neutral-400">No playlists yet — hit the <span class="font-bold text-neutral-200">+</span> next to any song to make one.</p>
+  {% endif %}
+</section>
+
+{% if favorites %}
+<section class="mb-8">
+  <h2 class="sec-title">Liked Songs</h2>
+  {{ track_list(favorites, 'favorites') }}
+</section>
+{% endif %}
+
+{% if history %}
+<section class="mb-4">
+  <h2 class="sec-title">Recently played</h2>
+  {{ track_list(history, 'history') }}
+</section>
+{% endif %}
+{% endblock %}

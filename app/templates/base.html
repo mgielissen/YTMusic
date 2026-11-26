@@ -1,0 +1,146 @@
+{% from 'icons.html' import icon, PH %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}YT Music — ad-free{% endblock %}</title>
+  <link rel="icon" href="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%231ed760'><path d='M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z'/></svg>">
+  <link rel="manifest" href="/static/manifest.webmanifest">
+  <meta name="theme-color" content="#000000">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="YT Music">
+  <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="/static/tailwind.css">
+  <script src="https://unpkg.com/htmx.org@2.0.4/dist/htmx.min.js" defer></script>
+  <script>window.FAV_IDS = new Set({{ (fav_ids | list) | tojson }});</script>
+  <script src="/static/app.js" defer></script>
+</head>
+<body class="h-screen flex flex-col bg-black text-white overflow-hidden"
+      hx-boost="true" hx-select="#main" hx-target="#main" hx-swap="outerHTML">
+
+  <div class="flex flex-1 gap-2 p-2 min-h-0">
+    {# ------------------------------------------------------------ sidebar #}
+    <aside class="w-16 md:w-60 shrink-0 flex flex-col gap-2">
+      <div class="rounded-lg bg-neutral-900 px-4 py-3.5 flex items-center gap-2.5">
+        <span class="text-spot">{{ icon('note', 'w-6 h-6') }}</span>
+        <span class="hidden md:block font-bold tracking-tight">YT&nbsp;Music</span>
+        <span class="hidden md:block text-[10px] font-bold text-spot bg-spot/10 rounded px-1.5 py-0.5">AD-FREE</span>
+      </div>
+      <nav class="rounded-lg bg-neutral-900 py-1.5">
+        <a href="/" class="side-link {% if request.url.path == '/' %}active{% endif %}">
+          {{ icon('home', 'w-6 h-6 shrink-0') }}<span class="hidden md:block">Home</span></a>
+        <a href="/search" class="side-link {% if request.url.path.startswith('/search') %}active{% endif %}">
+          {{ icon('search', 'w-6 h-6 shrink-0') }}<span class="hidden md:block">Search</span></a>
+        <a href="/library" class="side-link {% if request.url.path.startswith(('/library', '/local')) %}active{% endif %}">
+          {{ icon('library', 'w-6 h-6 shrink-0') }}<span class="hidden md:block">Your Library</span></a>
+      </nav>
+      <div class="rounded-lg bg-neutral-900 flex-1 min-h-0 overflow-y-auto p-4 hidden md:block">
+        <div class="text-xs uppercase tracking-wider text-neutral-500 font-bold mb-3">Playlists</div>
+        {% for p in sidebar_playlists | default([]) %}
+        <a href="/local/{{ p.id }}" class="flex items-center gap-3 py-1.5 text-sm text-neutral-400 hover:text-white">
+          <img src="{{ p.image or PH }}" class="w-10 h-10 rounded bg-neutral-800 object-cover shrink-0" alt="">
+          <span class="truncate">{{ p.name }}</span>
+        </a>
+        {% else %}
+        <p class="text-sm text-neutral-500">Create playlists from the <span class="text-neutral-300">+</span> on any track.</p>
+        {% endfor %}
+      </div>
+    </aside>
+
+    {# ------------------------------------------------------------- column #}
+    <div class="flex-1 min-w-0 flex flex-col gap-2">
+      <header class="rounded-lg bg-neutral-900/80 backdrop-blur flex items-center gap-3 px-4 py-2 shrink-0">
+        <button class="text-neutral-400 hover:text-white p-1" onclick="history.back()" title="Back">{{ icon('back', 'w-5 h-5') }}</button>
+        <form action="/search" method="get" class="flex-1 max-w-md">
+          <div class="flex items-center gap-2.5 bg-neutral-800 rounded-full px-4 py-2.5">
+            <span class="text-neutral-400">{{ icon('search', 'w-4 h-4') }}</span>
+            <input id="search-input" name="q" type="search" placeholder="What do you want to listen to?"
+                   class="bg-transparent outline-none flex-1 text-sm min-w-0"
+                   value="{{ q }}" autocomplete="off" spellcheck="false">
+          </div>
+        </form>
+      </header>
+
+      <main id="main" class="flex-1 min-h-0 overflow-y-auto rounded-lg bg-gradient-to-b from-neutral-800/80 via-neutral-900 to-neutral-900 p-4 md:px-6 md:py-6">
+        {% block content %}{% endblock %}
+      </main>
+    </div>
+
+    {# ---------------------------------------------------------- queue panel #}
+    <aside id="queue-panel" class="w-80 xl:w-96 shrink-0 rounded-lg bg-neutral-900 hidden flex-col overflow-hidden">
+      <div class="p-4 pb-2 font-bold">Queue</div>
+      <div id="queue-list" class="flex-1 overflow-y-auto px-3 pb-4"></div>
+    </aside>
+  </div>
+
+  {# --------------------------------------------------------- player footer #}
+  <footer class="h-[84px] shrink-0 px-4 flex items-center gap-4 bg-black">
+    <div class="flex items-center gap-3 w-[30%] min-w-0">
+      <img id="p-img" src="" alt="" class="w-12 h-12 rounded bg-neutral-800 object-cover hidden shrink-0">
+      <div class="min-w-0">
+        <div id="p-title" class="text-sm font-medium truncate"></div>
+        <div id="p-artist" class="text-xs text-neutral-400 truncate"></div>
+      </div>
+      <button id="p-fav" class="favbtn js-fav shrink-0 ml-2 hidden" data-vid="" title="Save to Liked Songs">
+        <span class="f-off">{{ icon('heart', 'w-4 h-4') }}</span>
+        <span class="f-on">{{ icon('heart_full', 'w-4 h-4') }}</span>
+      </button>
+    </div>
+
+    <div class="flex-1 flex flex-col items-center gap-1.5 max-w-2xl mx-auto w-full">
+      <div class="flex items-center gap-5">
+        <button id="b-shuffle" class="ctrl" title="Shuffle (s)">{{ icon('shuffle', 'w-4 h-4') }}</button>
+        <button id="b-prev" class="ctrl" title="Previous (p)">{{ icon('prev', 'w-5 h-5') }}</button>
+        <button id="b-play" class="w-9 h-9 rounded-full bg-white text-black flex items-center justify-center hover:scale-105 transition-transform" title="Play / Pause (space)">
+          <span id="b-play-i">{{ icon('play', 'w-5 h-5') }}</span>
+          <span id="b-pause-i" class="hidden">{{ icon('pause', 'w-5 h-5') }}</span>
+        </button>
+        <button id="b-next" class="ctrl" title="Next (n)">{{ icon('next', 'w-5 h-5') }}</button>
+        <button id="b-repeat" class="ctrl relative" title="Repeat (r)">
+          {{ icon('repeat', 'w-4 h-4') }}
+          <span id="repeat-one" class="hidden absolute -top-1.5 -right-1 text-[9px] font-bold">1</span>
+        </button>
+      </div>
+      <div class="w-full flex items-center gap-2 text-xs text-neutral-400">
+        <span id="t-cur" class="w-10 text-right tabular-nums">0:00</span>
+        <div id="seek" class="flex-1 h-1 rounded-full bg-neutral-700 cursor-pointer">
+          <div id="seek-fill" class="h-full rounded-full bg-white w-0"></div>
+        </div>
+        <span id="t-dur" class="w-10 tabular-nums">0:00</span>
+      </div>
+    </div>
+
+    <div class="w-[30%] flex items-center justify-end gap-4">
+      <button id="b-sleep" class="ctrl" title="Sleep timer">
+        {{ icon('clock', 'w-4 h-4') }}<span id="sleep-label" class="text-xs font-semibold ml-1"></span>
+      </button>
+      <button id="b-queue" class="ctrl" title="Queue (q)">{{ icon('queue', 'w-4 h-4') }}</button>
+      <div class="hidden sm:flex items-center gap-2 w-28">
+        <span class="text-neutral-400">{{ icon('volume', 'w-4 h-4') }}</span>
+        <input id="volume" type="range" min="0" max="100" value="80" class="w-full accent-white cursor-pointer">
+      </div>
+    </div>
+  </footer>
+
+  {# --------------------------------------------------------- save-to modal #}
+  <div id="modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70">
+    <div class="w-96 max-w-[92vw] rounded-xl bg-neutral-800 p-5 shadow-2xl border border-white/10">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="font-bold">Save to playlist</h2>
+        <button id="modal-close" class="text-neutral-400 hover:text-white">{{ icon('close', 'w-4 h-4') }}</button>
+      </div>
+      <form id="new-pl-form" class="flex gap-2 mb-4">
+        <input id="new-pl-name" class="flex-1 rounded-md bg-neutral-700 px-3 py-2 text-sm outline-none focus:ring-2 ring-spot"
+               placeholder="New playlist name" maxlength="100" autocomplete="off">
+        <button class="bg-spot text-black rounded-full px-4 py-2 text-sm font-bold hover:scale-105 transition-transform">Create</button>
+      </form>
+      <div id="modal-list" class="max-h-60 overflow-y-auto flex flex-col gap-1"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="fixed bottom-24 left-1/2 -translate-x-1/2 z-50 bg-spot text-black text-sm font-semibold px-4 py-2.5 rounded-full shadow-xl hidden"></div>
+</body>
+</html>

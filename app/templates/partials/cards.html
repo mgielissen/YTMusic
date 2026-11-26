@@ -1,0 +1,54 @@
+{% from 'icons.html' import icon, PH %}
+
+{% macro card(c) %}
+{% if c.playable %}
+<div class="card playable js-play group"
+     data-vid="{{ c.playable.videoId }}" data-title="{{ c.playable.title }}"
+     data-artist="{{ c.playable.artist }}" data-album="{{ c.playable.album }}"
+     data-img="{{ c.playable.image or PH }}" data-dur="{{ c.playable.duration or '' }}">
+{% elif c.link %}
+<a class="card group" href="{{ c.link[0] }}{{ c.link[1] }}">
+{% else %}
+<div class="card group">
+{% endif %}
+  <div class="relative">
+    <img src="{{ c.image or PH }}" alt="" loading="lazy" class="w-full aspect-square rounded-lg bg-neutral-800 object-cover shadow-lg">
+    <span class="fab opacity-0 group-hover:opacity-100">
+      {{ icon('play', 'w-5 h-5') }}
+    </span>
+  </div>
+  <div class="mt-2 text-sm font-medium truncate">{{ c.title }}</div>
+  {% if c.subtitle %}<div class="text-xs text-neutral-400 line-clamp-2 mt-0.5">{{ c.subtitle }}</div>{% endif %}
+{% if c.playable %}</div>{% elif c.link %}</a>{% else %}</div>{% endif %}
+{% endmacro %}
+
+{% macro card_grid(title, cards, link_all=None) %}
+{% if cards %}
+<section class="mb-8">
+  <div class="flex items-baseline justify-between mb-3">
+    <h2 class="sec-title">{{ title }}</h2>
+    {% if link_all %}<a href="{{ link_all }}" class="text-xs uppercase font-bold text-neutral-400 hover:text-white">Show all</a>{% endif %}
+  </div>
+  <div class="cards grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-4">
+    {% for c in cards %}{{ card(c) }}{% endfor %}
+  </div>
+</section>
+{% endif %}
+{% endmacro %}
+
+{% macro tile(c) %}
+{% if c.playable %}
+<div class="tile js-play group"
+     data-vid="{{ c.playable.videoId }}" data-title="{{ c.playable.title }}"
+     data-artist="{{ c.playable.artist }}" data-album="{{ c.playable.album }}"
+     data-img="{{ c.playable.image or PH }}" data-dur="{{ c.playable.duration or '' }}">
+{% elif c.link %}
+<a class="tile group" href="{{ c.link[0] }}{{ c.link[1] }}">
+{% else %}
+<div class="tile group">
+{% endif %}
+  <img src="{{ c.image or PH }}" alt="" loading="lazy" class="w-12 h-12 rounded-md bg-neutral-800 object-cover shadow shrink-0">
+  <span class="text-sm font-medium truncate">{{ c.title }}</span>
+  <span class="tile-play opacity-0 group-hover:opacity-100">{{ icon('play', 'w-4 h-4') }}</span>
+{% if c.playable %}</div>{% elif c.link %}</a>{% else %}</div>{% endif %}
+{% endmacro %}

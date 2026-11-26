@@ -1,0 +1,53 @@
+{% extends 'base.html' %}
+{% from 'icons.html' import icon %}
+{% from 'partials/tracks.html' import track_list with context %}
+{% from 'partials/cards.html' import card_grid %}
+{% block title %}{{ query or 'Search' }} — YT Music{% endblock %}
+{% block content %}
+{% if ytm_error %}
+<div class="mb-6 flex items-center gap-3 rounded-lg bg-red-500/10 border border-red-500/30 text-red-300 px-4 py-3 text-sm">
+  {{ icon('warn', 'w-5 h-5 shrink-0') }}<div>{{ ytm_error }}</div>
+</div>
+{% endif %}
+
+{% if not query %}
+<div class="flex flex-col items-center justify-center text-center text-neutral-400 py-24">
+  {{ icon('search', 'w-12 h-12 mb-4') }}
+  <h1 class="text-xl font-bold text-white">Search for songs, artists or albums</h1>
+  <p class="mt-2 text-sm">Tip: press <kbd class="bg-neutral-800 rounded px-1.5 py-0.5">/</kbd> anywhere to jump to the search bar.</p>
+</div>
+{% else %}
+<h1 class="text-2xl font-bold mb-6">Results for “{{ query }}”</h1>
+
+{% if top %}
+  {% if top.videoId %}
+    <div class="mb-8">
+      <h2 class="sec-title">Top result</h2>
+      {{ track_list([top], 'top') }}
+    </div>
+  {% else %}
+    {{ card_grid('Top result', [top]) }}
+  {% endif %}
+{% endif %}
+
+{% if songs %}
+<div class="mb-8">
+  <h2 class="sec-title">Songs</h2>
+  {{ track_list(songs, 'search-songs') }}
+</div>
+{% endif %}
+
+{% if videos %}
+<div class="mb-8">
+  <h2 class="sec-title">Videos</h2>
+  {{ track_list(videos, 'search-videos') }}
+</div>
+{% endif %}
+
+{% for label, cards in grids %}{{ card_grid(label, cards) }}{% endfor %}
+
+{% if not (top or songs or videos or grids) and not ytm_error %}
+<p class="text-neutral-400">No results found.</p>
+{% endif %}
+{% endif %}
+{% endblock %}

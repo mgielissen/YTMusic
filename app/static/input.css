@@ -1,0 +1,148 @@
+@import "tailwindcss" source(none);
+@source "../templates";
+@source "./app.js";
+
+@theme {
+  --color-spot: #1ed760;
+}
+
+@layer components {
+  .side-link {
+    @apply flex items-center gap-4 px-5 py-2.5 mx-1 rounded-md text-sm font-bold
+      text-neutral-400 hover:text-white transition-colors;
+  }
+  .side-link.active {
+    @apply text-white;
+  }
+  .sec-title {
+    @apply text-lg md:text-2xl font-bold tracking-tight;
+  }
+  .ctrl {
+    @apply text-neutral-400 hover:text-white flex items-center transition-colors;
+  }
+  .state-active {
+    color: var(--color-spot);
+  }
+  .state-active:hover {
+    color: var(--color-spot);
+  }
+  .trow {
+    @apply grid grid-cols-[28px_minmax(0,5fr)_minmax(0,3fr)_minmax(150px,auto)]
+      gap-4 items-center rounded-md px-2 md:px-3 py-2 text-sm text-neutral-400;
+  }
+  .trow:hover {
+    @apply bg-white/10;
+  }
+  .trow .c-album {
+    @apply hidden md:block;
+  }
+  .trow.row-head {
+    @apply border-b border-white/10 rounded-none pb-2 hover:bg-transparent;
+  }
+  .card {
+    @apply block rounded-lg p-3 hover:bg-white/10 transition-colors;
+  }
+  .fab {
+    @apply absolute right-2 bottom-2 w-10 h-10 rounded-full bg-spot text-black
+      flex items-center justify-center shadow-xl transition-transform;
+  }
+  .card:hover .fab {
+    transform: translateY(-4px);
+  }
+  .tile {
+    @apply flex items-center gap-3 rounded-md bg-white/5 pr-4 overflow-hidden
+      hover:bg-white/15 transition-colors cursor-pointer;
+  }
+  .tile img {
+    @apply w-12 h-12;
+  }
+  .tile-play {
+    @apply ml-auto text-spot shrink-0;
+  }
+  .favbtn {
+    @apply text-neutral-400 hover:text-white transition-colors;
+  }
+  .favbtn .f-on {
+    display: none;
+  }
+  .favbtn.on {
+    color: var(--color-spot);
+  }
+  .favbtn.on .f-off {
+    display: none;
+  }
+  .favbtn.on .f-on {
+    display: block;
+  }
+}
+
+/* row play-state indicator ------------------------------------------------ */
+.trow .eq {
+  display: none;
+  align-items: flex-end;
+  gap: 2px;
+  height: 14px;
+}
+.trow .eq i {
+  width: 3px;
+  height: 5px;
+  border-radius: 1px;
+  background: var(--color-spot);
+  animation: eqbar 1s ease-in-out infinite;
+}
+.trow .eq i:nth-child(2) {
+  animation-delay: 0.25s;
+}
+.trow .eq i:nth-child(3) {
+  animation-delay: 0.5s;
+}
+@keyframes eqbar {
+  0%, 100% { height: 4px; }
+  50% { height: 14px; }
+}
+.trow:hover .num {
+  visibility: hidden;
+}
+.trow .play-btn {
+  display: none;
+  position: absolute;
+}
+.trow:hover .play-btn {
+  display: inline-flex;
+}
+.trow.is-playing .num,
+.trow.is-playing .play-btn {
+  display: none;
+}
+.trow.is-playing .eq {
+  display: inline-flex;
+}
+.trow.is-paused .num {
+  display: none;
+  visibility: visible;
+}
+.trow.is-paused .play-btn {
+  display: inline-flex;
+}
+
+/* scrollbars ---------------------------------------------------------------- */
+::-webkit-scrollbar {
+  width: 12px;
+}
+::-webkit-scrollbar-thumb {
+  background: #3f3f46;
+  border-radius: 8px;
+  border: 3px solid transparent;
+  background-clip: content-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background-color: #52525b;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* search input reset ---------------------------------------------------------- */
+input[type="search"]::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+}

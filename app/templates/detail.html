@@ -1,0 +1,34 @@
+{% extends 'base.html' %}
+{% from 'icons.html' import icon, PH %}
+{% from 'partials/tracks.html' import track_list with context %}
+{% block title %}{{ header.title }} — YT Music{% endblock %}
+{% block content %}
+<div class="flex flex-col md:flex-row gap-6 items-start mb-8">
+  <img src="{{ header.image or PH }}" alt="" class="w-40 h-40 md:w-52 md:h-52 rounded-lg bg-neutral-800 object-cover shadow-2xl shrink-0">
+  <div class="min-w-0 flex flex-col justify-end">
+    <div class="text-xs uppercase font-bold tracking-wider text-neutral-400">{{ header.kind }}</div>
+    <h1 class="text-3xl md:text-5xl font-black mt-1 mb-3 break-words">{{ header.title }}</h1>
+    <div class="text-sm text-neutral-400">{{ header.meta }}</div>
+    {% if header.subtitle %}<p class="text-sm text-neutral-400 mt-2 line-clamp-2">{{ header.subtitle }}</p>{% endif %}
+  </div>
+</div>
+
+{% if tracks %}
+<div class="flex items-center gap-5 mb-6">
+  <button class="js-play-all w-14 h-14 rounded-full bg-spot text-black flex items-center justify-center hover:scale-105 shadow-xl transition-transform" title="Play all">
+    {{ icon('play', 'w-7 h-7') }}
+  </button>
+  <button class="js-shuffle-all w-11 h-11 rounded-full bg-neutral-700 hover:bg-neutral-600 flex items-center justify-center transition-colors" title="Play shuffling">
+    {{ icon('shuffle', 'w-5 h-5') }}
+  </button>
+  {% if header.local_id %}
+  <button class="js-del-pl text-neutral-400 hover:text-red-400 ml-auto text-sm flex items-center gap-2" data-pid="{{ header.local_id }}" data-name="{{ header.title }}" title="Delete playlist">
+    {{ icon('trash', 'w-4 h-4') }} Delete
+  </button>
+  {% endif %}
+</div>
+{{ track_list(tracks, 'detail', header.local_id) }}
+{% else %}
+<p class="text-neutral-400">No tracks here.</p>
+{% endif %}
+{% endblock %}

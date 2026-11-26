@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#000000">
+  <title>Offline — YT Music</title>
+  <style>
+    body { background: #0a0a0a; color: #fff; font-family: system-ui, sans-serif;
+           display: flex; flex-direction: column; align-items: center; justify-content: center;
+           min-height: 100svh; margin: 0; text-align: center; padding: 2rem; }
+    svg { width: 64px; height: 64px; fill: #1ed760; margin-bottom: 1.5rem; }
+    h1 { font-size: 1.5rem; margin: 0 0 .5rem; }
+    p { color: #a3a3a3; margin: 0 0 1.5rem; max-width: 24rem; }
+    button { background: #1ed760; color: #000; font-weight: 700; border: 0; border-radius: 999px;
+             padding: .7rem 1.5rem; font-size: .9rem; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <svg viewBox="0 0 24 24"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/></svg>
+  <h1>You're offline</h1>
+  <p>Your library and liked songs are saved on this device, but streaming needs a connection to YouTube Music. Reconnect and try again.</p>
+  <button onclick="location.reload()">Try again</button>
+</body>
+</html>
