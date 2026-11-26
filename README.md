@@ -13,7 +13,23 @@ browser with HTTP Range support, so seeking works instantly.
 
 - **Python**: FastAPI + Jinja2 + htmx (pages swap without losing the player),
   [ytmusicapi] for the YouTube Music data, [yt-dlp] for ad-free stream URLs,
-  SQLite for the local library, Tailwind CSS v4 (standalone CLI — no npm).
+  SQLite for the local library, Tailwind CSS v4 (standalone CLI — no npm),
+  account auth with stdlib `hashlib.scrypt` + signed session cookies.
+
+## Users
+
+Everyone gets their own **liked songs, playlists and history** — search
+results and stream URLs are shared caches, so YouTube is only hit once.
+
+- First start shows a setup screen: **the first account created inherits the
+  existing library** (it becomes user id 1).
+- New people sign up via `/register` (open on a trusted LAN); passwords are
+  scrypt-hashed, sessions are HMAC-signed cookies (30 days), secret in
+  `secret.key` (gitignored).
+- Changing your password or display name: sidebar → gear icon (`/settings`).
+- Deleting a user row in SQLite cascades their whole library away.
+- If you expose the app beyond your LAN, put HTTPS in front (Caddy/Tailscale)
+  so the session cookie travels encrypted.
 
 ## Run
 
@@ -40,7 +56,8 @@ The data lives in `data.db` next to `pyproject.toml` (created automatically).
 | Browse | Home with browse rows from YT Music, artist / album / playlist pages |
 | Search | Songs, videos, albums, artists, playlists — top result highlighted |
 | Player | Persistent bottom bar, queue panel, shuffle, repeat (off/all/one), seek bar, volume, Media Session (OS media keys) |
-| Library | Liked songs, your own playlists (create / add / remove / delete), recently played |
+| Library | Per-account liked songs, your own playlists (create / add / remove / delete), recently played |
+| Accounts | First-run setup, sign in/out, open sign-up, password + display name settings |
 | Extras | Sleep timer (15–120 min), toasts for unavailable tracks, auto-skip on failure |
 
 ### Keyboard shortcuts
@@ -75,10 +92,11 @@ Browser ── htmx ──> FastAPI pages ── ytmusicapi ──> YouTube Musi
 
 ```
 app/
-  main.py       FastAPI app: pages + JSON APIs
+  main.py       FastAPI app: pages + JSON APIs + auth middleware
+  auth.py       scrypt password hashes, signed session cookies
   ytm.py        ytmusicapi wrapper: TTL cache, shape normalization, stream resolve
   stream.py     Range-aware audio proxy
-  db.py         SQLite: favorites, playlists, history
+  db.py         SQLite: users, favorites, playlists, history (all per user)
   templates/    Jinja2 + htmx templates (base holds the persistent player)
   static/       app.js (player/queue/shortcuts) + Tailwind CSS
 ```

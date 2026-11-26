@@ -6,5 +6,8 @@ __pycache__/
 # Local user data (favorites, playlists, history)
 data.db
 
+# Session signing key (auto-generated)
+secret.key
+
 # Tailwind build output (rebuild: tailwindcss -i app/static/input.css -o app/static/tailwind.css --minify)
 app/static/tailwind.css

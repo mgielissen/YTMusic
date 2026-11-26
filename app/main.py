@@ -1,15 +1,16 @@
-"""FastAPI app: pages (Jinja + htmx) and JSON APIs for the player."""
+"""FastAPI app: pages (Jinja + htmx), JSON APIs for the player, accounts."""
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
-from fastapi import Body, FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi import Body, FastAPI, Form, HTTPException, Request
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import db
+from . import auth, db
 from . import stream as stream_mod
 from . import ytm
 
@@ -19,6 +20,8 @@ templates = Jinja2Templates(directory=str(BASE / "templates"))
 app.mount("/static", StaticFiles(directory=str(BASE / "static")), name="static")
 
 db.init_db()
+
+PUBLIC_PATHS = {"/login", "/logout", "/register", "/offline.html", "/sw.js", "/favicon.ico"}
 
 
 def fmt_dur(secs) -> str:
@@ -37,24 +40,138 @@ templates.env.filters["fmtdur"] = fmt_dur
 
 
 def render(request: Request, name: str, code: int = 200, **ctx):
-    ctx.setdefault("fav_ids", db.favorite_ids())
-    ctx.setdefault("sidebar_playlists", db.list_playlists())
+    user = auth.user_from_request(request)
+    uid = user["id"] if user else None
+    ctx.setdefault("user", user)
+    ctx.setdefault("fav_ids", db.favorite_ids(uid) if uid else set())
+    ctx.setdefault("sidebar_playlists", db.list_playlists(uid) if uid else [])
     ctx.setdefault("q", (request.query_params.get("q") or "").strip())
     return templates.TemplateResponse(name=name, context=ctx, request=request,
                                       status_code=code)
 
 
-def track_cards(tracks: list[dict]) -> list[dict]:
-    return [{"title": t["title"], "subtitle": t["artist"], "image": t["image"],
-             "playable": t, "link": None} for t in tracks]
+def uid_of(request: Request) -> int:
+    return auth.user_from_request(request)["id"]
+
+
+# --------------------------------------------------------------- auth mw
+
+@app.middleware("http")
+async def auth_middleware(request: Request, call_next):
+    path = request.url.path
+    if path in PUBLIC_PATHS or path.startswith("/static/"):
+        return await call_next(request)
+    user = auth.user_from_request(request)
+    if user is None:
+        if path.startswith("/api/"):
+            return JSONResponse({"detail": "login required"}, status_code=401)
+        return RedirectResponse("/login", status_code=307)
+    request.state.user = user
+    return await call_next(request)
+
+
+# ---------------------------------------------------------- auth routes
+
+@app.get("/login")
+def login_page(request: Request):
+    if auth.user_from_request(request):
+        return RedirectResponse("/", status_code=307)
+    setup = db.count_users() == 0
+    return templates.TemplateResponse(
+        name="login.html", status_code=200, request=request,
+        context={"setup": setup, "error": request.query_params.get("err") or "",
+                 "suggest_user": os.environ.get("USER") or "admin"})
+
+
+@app.post("/login")
+def login_submit(request: Request, username: str = Form(""), password: str = Form(""),
+                 password2: str = Form("")):
+    if db.count_users() == 0:  # first run doubles as setup
+        err, uname, password = auth.valid_credentials(username, password)
+        if not err and password != password2:
+            err = "Passwords do not match"
+        user = None if err else db.create_user(uname, auth.hash_password(password))
+        if err or user is None:
+            err = err or "That username is already taken"
+            return RedirectResponse(f"/login?err={err.replace(' ', '+')}", status_code=303)
+    else:
+        user = db.get_user_by_name((username or "").strip())
+        if not user or not auth.verify_password(password, user["pass_hash"]):
+            return RedirectResponse("/login?err=Wrong+username+or+password", status_code=303)
+    res = RedirectResponse("/", status_code=303)
+    auth.start_session(res, user["id"])
+    return res
+
+
+@app.get("/register")
+def register_page(request: Request):
+    if auth.user_from_request(request):
+        return RedirectResponse("/settings", status_code=307)
+    return templates.TemplateResponse(
+        name="register.html", status_code=200, request=request,
+        context={"error": request.query_params.get("err") or ""})
+
+
+@app.post("/register")
+def register_submit(username: str = Form(""), display_name: str = Form(""),
+                    password: str = Form(""), password2: str = Form("")):
+    err, uname, password = auth.valid_credentials(username, password)
+    if not err and password != password2:
+        err = "Passwords do not match"
+    user = None if err else db.create_user(uname, auth.hash_password(password),
+                                           (display_name or "").strip()[:40])
+    if err or user is None:
+        err = err or "That username is already taken"
+        return RedirectResponse(f"/register?err={err.replace(' ', '+')}", status_code=303)
+    res = RedirectResponse("/", status_code=303)
+    auth.start_session(res, user["id"])
+    return res
+
+
+@app.post("/logout")
+def logout():
+    res = RedirectResponse("/login", status_code=303)
+    auth.end_session(res)
+    return res
+
+
+@app.get("/settings")
+def settings_page(request: Request):
+    return render(request, "settings.html",
+                  msg=request.query_params.get("ok") or "",
+                  err=request.query_params.get("err") or "")
+
+
+@app.post("/settings/profile")
+def settings_profile(request: Request, display_name: str = Form("")):
+    name = (display_name or "").strip()[:40] or uid_of(request)
+    db.set_display_name(uid_of(request), name)
+    return RedirectResponse("/settings?ok=Profile+updated", status_code=303)
+
+
+@app.post("/settings/password")
+def settings_password(request: Request, old: str = Form(""), new: str = Form(""),
+                      confirm: str = Form("")):
+    user = auth.user_from_request(request)
+    row = db.get_user_by_name(user["username"])
+    if not auth.verify_password(old, row["pass_hash"]):
+        return RedirectResponse("/settings?err=Current+password+is+wrong", status_code=303)
+    if len(new) < auth.MIN_PASSWORD:
+        return RedirectResponse(
+            f"/settings?err=New+password+needs+{auth.MIN_PASSWORD}+%2B+chars", status_code=303)
+    if new != confirm:
+        return RedirectResponse("/settings?err=New+passwords+do+not+match", status_code=303)
+    db.set_password(user["id"], auth.hash_password(new))
+    return RedirectResponse("/settings?ok=Password+changed", status_code=303)
 
 
 # ----------------------------------------------------------------- pages
 
 @app.get("/")
 def home(request: Request):
-    history = db.list_history(12)
-    favorites = db.list_favorites(12)
+    uid = uid_of(request)
+    history = db.list_history(uid, 12)
+    favorites = db.list_favorites(uid, 12)
     seen: set[str] = set()
     quick = [t for t in history + favorites if t["videoId"] not in seen and not seen.add(t["videoId"])][:8]
     ytm_error = ""
@@ -64,10 +181,15 @@ def home(request: Request):
         rows, ytm_error = [], f"YouTube Music unreachable: {exc}"
     pls = [{"title": p["name"], "subtitle": f"Playlist • {p['items']} tracks",
             "image": p["image"], "link": (f"/local/{p['id']}", ""), "playable": None}
-           for p in db.list_playlists()]
+           for p in db.list_playlists(uid)]
     return render(request, "index.html", quick=track_cards(quick),
                   history=track_cards(history), rows=rows, local_pls=pls,
                   ytm_error=ytm_error)
+
+
+def track_cards(tracks: list[dict]) -> list[dict]:
+    return [{"title": t["title"], "subtitle": t["artist"], "image": t["image"],
+             "playable": t, "link": None} for t in tracks]
 
 
 @app.get("/search")
@@ -103,8 +225,9 @@ def search(request: Request, q: str = ""):
 
 @app.get("/library")
 def library(request: Request):
-    return render(request, "library.html", favorites=db.list_favorites(),
-                  playlists=db.list_playlists(), history=db.list_history(30))
+    uid = uid_of(request)
+    return render(request, "library.html", favorites=db.list_favorites(uid),
+                  playlists=db.list_playlists(uid), history=db.list_history(uid, 30))
 
 
 @app.get("/playlist/{list_id}")
@@ -138,7 +261,7 @@ def artist_page(request: Request, browse_id: str):
 
 @app.get("/local/{pid:int}")
 def local_playlist_page(request: Request, pid: int):
-    pl = db.get_playlist_local(pid)
+    pl = db.get_playlist_local(uid_of(request), pid)
     if not pl:
         raise HTTPException(404, "Playlist not found")
     return render(request, "detail.html",
@@ -157,54 +280,54 @@ def api_stream(video_id: str, request: Request):
 
 
 @app.get("/api/favorites")
-def api_favorites():
-    return JSONResponse(db.list_favorites())
+def api_favorites(request: Request):
+    return JSONResponse(db.list_favorites(uid_of(request)))
 
 
 @app.post("/api/favorite")
-def api_favorite(track: dict = Body(...)):
+def api_favorite(request: Request, track: dict = Body(...)):
     if not track.get("videoId"):
         raise HTTPException(422, "videoId required")
-    return {"favorited": db.toggle_favorite(track)}
+    return {"favorited": db.toggle_favorite(uid_of(request), track)}
 
 
 @app.post("/api/history")
-def api_history(track: dict = Body(...)):
+def api_history(request: Request, track: dict = Body(...)):
     if track.get("videoId"):
-        db.record_history(track)
+        db.record_history(uid_of(request), track)
     return {"ok": True}
 
 
 @app.get("/api/playlists")
-def api_playlists():
-    return JSONResponse(db.list_playlists())
+def api_playlists(request: Request):
+    return JSONResponse(db.list_playlists(uid_of(request)))
 
 
 @app.post("/api/playlists")
-def api_create_playlist(payload: dict = Body(...)):
+def api_create_playlist(request: Request, payload: dict = Body(...)):
     name = (payload.get("name") or "").strip()
     if not name:
         raise HTTPException(422, "name required")
-    return db.create_playlist(name[:100])
+    return db.create_playlist(uid_of(request), name[:100])
 
 
 @app.delete("/api/playlists/{pid:int}")
-def api_delete_playlist(pid: int):
-    return {"deleted": db.delete_playlist(pid)}
+def api_delete_playlist(request: Request, pid: int):
+    return {"deleted": db.delete_playlist(uid_of(request), pid)}
 
 
 @app.post("/api/playlists/{pid:int}/items")
-def api_add_item(pid: int, track: dict = Body(...)):
+def api_add_item(request: Request, pid: int, track: dict = Body(...)):
     if not track.get("videoId"):
         raise HTTPException(422, "videoId required")
-    if not db.add_playlist_item(pid, track):
+    if not db.add_playlist_item(uid_of(request), pid, track):
         raise HTTPException(404, "playlist not found")
     return {"ok": True}
 
 
 @app.delete("/api/playlists/{pid:int}/items/{video_id}")
-def api_remove_item(pid: int, video_id: str):
-    return {"removed": db.remove_playlist_item(pid, video_id)}
+def api_remove_item(request: Request, pid: int, video_id: str):
+    return {"removed": db.remove_playlist_item(uid_of(request), pid, video_id)}
 
 
 @app.get("/api/track/{video_id}")

@@ -1,4 +1,4 @@
-"""SQLite local library: favorites, playlists, history."""
+"""SQLite local library: users, favorites, playlists, history — per user."""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ from pathlib import Path
 
 DB_PATH = Path(__file__).resolve().parent.parent / "data.db"
 TRACK_COLS = ("video_id", "title", "artist", "album", "image", "duration")
+_SCOPED = ("favorites", "playlists", "playlist_items", "history")
 
 
 def _con() -> sqlite3.Connection:
@@ -21,25 +22,83 @@ def init_db() -> None:
     with _con() as con:
         con.executescript(
             """
+            CREATE TABLE IF NOT EXISTS users (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                username TEXT UNIQUE NOT NULL,
+                display_name TEXT DEFAULT '',
+                pass_hash TEXT NOT NULL,
+                created_at REAL);
             CREATE TABLE IF NOT EXISTS favorites (
-                video_id TEXT PRIMARY KEY,
+                video_id TEXT NOT NULL,
+                user_id INTEGER NOT NULL DEFAULT 1 REFERENCES users(id) ON DELETE CASCADE,
                 title TEXT DEFAULT '', artist TEXT DEFAULT '', album TEXT DEFAULT '',
-                image TEXT, duration INTEGER, added_at REAL);
+                image TEXT, duration INTEGER, added_at REAL,
+                PRIMARY KEY (user_id, video_id));
             CREATE TABLE IF NOT EXISTS playlists (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL DEFAULT 1 REFERENCES users(id) ON DELETE CASCADE,
                 name TEXT NOT NULL, created_at REAL);
             CREATE TABLE IF NOT EXISTS playlist_items (
                 playlist_id INTEGER NOT NULL REFERENCES playlists(id) ON DELETE CASCADE,
+                user_id INTEGER NOT NULL DEFAULT 1,
                 video_id TEXT NOT NULL,
                 title TEXT DEFAULT '', artist TEXT DEFAULT '', album TEXT DEFAULT '',
                 image TEXT, duration INTEGER, added_at REAL,
                 PRIMARY KEY (playlist_id, video_id));
             CREATE TABLE IF NOT EXISTS history (
-                video_id TEXT PRIMARY KEY,
+                video_id TEXT NOT NULL,
+                user_id INTEGER NOT NULL DEFAULT 1 REFERENCES users(id) ON DELETE CASCADE,
                 title TEXT DEFAULT '', artist TEXT DEFAULT '', album TEXT DEFAULT '',
-                image TEXT, duration INTEGER, played_at REAL, play_count INTEGER DEFAULT 1);
+                image TEXT, duration INTEGER, played_at REAL, play_count INTEGER DEFAULT 1,
+                PRIMARY KEY (user_id, video_id));
             """
         )
+        _migrate(con)
+        con.executescript(
+            """
+            CREATE INDEX IF NOT EXISTS idx_fav_user ON favorites(user_id, added_at);
+            CREATE INDEX IF NOT EXISTS idx_hist_user ON history(user_id, played_at);
+            CREATE INDEX IF NOT EXISTS idx_pl_user ON playlists(user_id, created_at);
+            """
+        )
+
+
+def _migrate(con: sqlite3.Connection) -> None:
+    """Migrate legacy single-user tables. Old rows become user 1, which is
+    exactly the account created first. favorites/history need a full rebuild
+    because their old PRIMARY KEY (video_id alone) must become (user_id, video_id)."""
+    rebuilds = {
+        "favorites": """
+            CREATE TABLE {t}_new (
+                video_id TEXT NOT NULL, user_id INTEGER NOT NULL DEFAULT 1 REFERENCES users(id) ON DELETE CASCADE,
+                title TEXT DEFAULT '', artist TEXT DEFAULT '', album TEXT DEFAULT '',
+                image TEXT, duration INTEGER, added_at REAL,
+                PRIMARY KEY (user_id, video_id));
+            INSERT INTO {t}_new (video_id, user_id, title, artist, album, image, duration, added_at)
+                SELECT video_id, 1, title, artist, album, image, duration, added_at FROM {t};
+        """,
+        "history": """
+            CREATE TABLE {t}_new (
+                video_id TEXT NOT NULL, user_id INTEGER NOT NULL DEFAULT 1 REFERENCES users(id) ON DELETE CASCADE,
+                title TEXT DEFAULT '', artist TEXT DEFAULT '', album TEXT DEFAULT '',
+                image TEXT, duration INTEGER, played_at REAL, play_count INTEGER DEFAULT 1,
+                PRIMARY KEY (user_id, video_id));
+            INSERT INTO {t}_new (video_id, user_id, title, artist, album, image, duration, played_at, play_count)
+                SELECT video_id, 1, title, artist, album, image, duration, played_at, play_count FROM {t};
+        """,
+    }
+    for table, new_sql in rebuilds.items():
+        cols = {r[1] for r in con.execute(f"PRAGMA table_info({table})")}
+        if cols and "user_id" not in cols:
+            con.executescript(
+                "PRAGMA foreign_keys = OFF; "
+                f"BEGIN IMMEDIATE; {new_sql.format(t=table)} "
+                f"DROP TABLE {table}; ALTER TABLE {table}_new RENAME TO {table}; COMMIT; "
+                "PRAGMA foreign_keys = ON;")
+    for table in ("playlists", "playlist_items"):
+        cols = {r[1] for r in con.execute(f"PRAGMA table_info({table})")}
+        if cols and "user_id" not in cols:
+            con.execute(f"ALTER TABLE {table} ADD COLUMN user_id INTEGER NOT NULL DEFAULT 1")
 
 
 def _params(t: dict) -> tuple:
@@ -51,121 +110,165 @@ def _row_track(r: sqlite3.Row) -> dict:
     return dict(zip(("videoId", "title", "artist", "album", "image", "duration"), tuple(r)))
 
 
+# ------------------------------------------------------------------ users
+
+def create_user(username: str, pass_hash: str, display_name: str = "") -> dict | None:
+    try:
+        with _con() as con:
+            cur = con.execute(
+                "INSERT INTO users (username, display_name, pass_hash, created_at) "
+                "VALUES (?, ?, ?, ?)",
+                (username.lower(), display_name or username, pass_hash, time.time()),
+            )
+            return {"id": cur.lastrowid, "username": username.lower(),
+                    "display_name": display_name or username}
+    except sqlite3.IntegrityError:
+        return None
+
+
+def get_user(uid: int) -> dict | None:
+    with _con() as con:
+        r = con.execute(
+            "SELECT id, username, display_name FROM users WHERE id = ?", (uid,)).fetchone()
+    return dict(r) if r else None
+
+
+def get_user_by_name(username: str) -> dict | None:
+    with _con() as con:
+        r = con.execute(
+            "SELECT id, username, display_name, pass_hash FROM users WHERE username = ?",
+            (username.lower(),)).fetchone()
+    return dict(r) if r else None
+
+
+def count_users() -> int:
+    with _con() as con:
+        return con.execute("SELECT COUNT(*) FROM users").fetchone()[0]
+
+
+def set_password(uid: int, pass_hash: str) -> None:
+    with _con() as con:
+        con.execute("UPDATE users SET pass_hash = ? WHERE id = ?", (pass_hash, uid))
+
+
+def set_display_name(uid: int, name: str) -> None:
+    with _con() as con:
+        con.execute("UPDATE users SET display_name = ? WHERE id = ?", (name, uid))
+
+
 # ------------------------------------------------------------- favorites
 
-def toggle_favorite(t: dict) -> bool:
+def toggle_favorite(uid: int, t: dict) -> bool:
     vid = t["videoId"]
     with _con() as con:
-        if con.execute("DELETE FROM favorites WHERE video_id = ?", (vid,)).rowcount:
+        if con.execute("DELETE FROM favorites WHERE user_id = ? AND video_id = ?",
+                       (uid, vid)).rowcount:
             return False
         con.execute(
-            f"INSERT INTO favorites ({', '.join(TRACK_COLS)}, added_at) "
-            f"VALUES ({', '.join('?' * len(TRACK_COLS))}, ?)",
-            (*_params(t), time.time()),
+            f"INSERT INTO favorites (user_id, {', '.join(TRACK_COLS)}, added_at) "
+            f"VALUES (?, {', '.join('?' * len(TRACK_COLS))}, ?)",
+            (uid, *_params(t), time.time()),
         )
         return True
 
 
-def list_favorites(limit: int = 500) -> list[dict]:
+def list_favorites(uid: int, limit: int = 500) -> list[dict]:
     with _con() as con:
         rows = con.execute(
-            f"SELECT {', '.join(TRACK_COLS)} FROM favorites ORDER BY added_at DESC LIMIT ?",
-            (limit,),
-        ).fetchall()
+            f"SELECT {', '.join(TRACK_COLS)} FROM favorites WHERE user_id = ? "
+            "ORDER BY added_at DESC LIMIT ?", (uid, limit)).fetchall()
     return [_row_track(r) for r in rows]
 
 
-def favorite_ids() -> set[str]:
+def favorite_ids(uid: int) -> set[str]:
     with _con() as con:
-        return {r[0] for r in con.execute("SELECT video_id FROM favorites")}
+        return {r[0] for r in con.execute(
+            "SELECT video_id FROM favorites WHERE user_id = ?", (uid,))}
 
 
-# -------------------------------------------------------------- history
+# --------------------------------------------------------------- history
 
-def record_history(t: dict) -> None:
+def record_history(uid: int, t: dict) -> None:
     vid = t["videoId"]
     now = time.time()
     with _con() as con:
         cur = con.execute(
-            "UPDATE history SET played_at = ?, play_count = play_count + 1 WHERE video_id = ?",
-            (now, vid),
-        )
+            "UPDATE history SET played_at = ?, play_count = play_count + 1 "
+            "WHERE user_id = ? AND video_id = ?", (now, uid, vid))
         if not cur.rowcount:
             con.execute(
-                f"INSERT INTO history ({', '.join(TRACK_COLS)}, played_at) "
-                f"VALUES ({', '.join('?' * len(TRACK_COLS))}, ?)",
-                (*_params(t), now),
+                f"INSERT INTO history (user_id, {', '.join(TRACK_COLS)}, played_at) "
+                f"VALUES (?, {', '.join('?' * len(TRACK_COLS))}, ?)",
+                (uid, *_params(t), now),
             )
 
 
-def list_history(limit: int = 24) -> list[dict]:
+def list_history(uid: int, limit: int = 24) -> list[dict]:
     with _con() as con:
         rows = con.execute(
-            f"SELECT {', '.join(TRACK_COLS)} FROM history ORDER BY played_at DESC LIMIT ?",
-            (limit,),
-        ).fetchall()
+            f"SELECT {', '.join(TRACK_COLS)} FROM history WHERE user_id = ? "
+            "ORDER BY played_at DESC LIMIT ?", (uid, limit)).fetchall()
     return [_row_track(r) for r in rows]
 
 
 # ------------------------------------------------------------- playlists
 
-def create_playlist(name: str) -> dict:
+def create_playlist(uid: int, name: str) -> dict:
     with _con() as con:
         cur = con.execute(
-            "INSERT INTO playlists (name, created_at) VALUES (?, ?)", (name, time.time()))
+            "INSERT INTO playlists (user_id, name, created_at) VALUES (?, ?, ?)",
+            (uid, name, time.time()))
         return {"id": cur.lastrowid, "name": name, "items": 0}
 
 
-def list_playlists() -> list[dict]:
+def list_playlists(uid: int) -> list[dict]:
     with _con() as con:
         rows = con.execute(
             """SELECT p.id, p.name, p.created_at,
                       (SELECT COUNT(*) FROM playlist_items i WHERE i.playlist_id = p.id) AS n,
                       (SELECT i.image FROM playlist_items i
                         WHERE i.playlist_id = p.id ORDER BY i.added_at DESC LIMIT 1) AS image
-               FROM playlists p ORDER BY p.created_at DESC"""
-        ).fetchall()
-    return [{"id": r["id"], "name": r["name"], "items": r["n"], "image": r["image"]} for r in rows]
+               FROM playlists p WHERE p.user_id = ? ORDER BY p.created_at DESC""",
+            (uid,)).fetchall()
+    return [{"id": r["id"], "name": r["name"], "items": r["n"], "image": r["image"]}
+            for r in rows]
 
 
-def get_playlist_local(pid: int) -> dict | None:
+def get_playlist_local(uid: int, pid: int) -> dict | None:
     with _con() as con:
-        p = con.execute("SELECT id, name, created_at FROM playlists WHERE id = ?", (pid,)).fetchone()
+        p = con.execute("SELECT id, name, created_at FROM playlists WHERE id = ? AND user_id = ?",
+                        (pid, uid)).fetchone()
         if not p:
             return None
         rows = con.execute(
-            f"SELECT {', '.join(TRACK_COLS)} FROM playlist_items WHERE playlist_id = ? ORDER BY added_at",
-            (pid,),
-        ).fetchall()
+            f"SELECT {', '.join(TRACK_COLS)} FROM playlist_items WHERE playlist_id = ? "
+            "ORDER BY added_at", (pid,)).fetchall()
     return {"id": p["id"], "name": p["name"], "tracks": [_row_track(r) for r in rows]}
 
 
-def delete_playlist(pid: int) -> bool:
+def delete_playlist(uid: int, pid: int) -> bool:
     with _con() as con:
-        return con.execute("DELETE FROM playlists WHERE id = ?", (pid,)).rowcount > 0
+        return con.execute("DELETE FROM playlists WHERE id = ? AND user_id = ?",
+                           (pid, uid)).rowcount > 0
 
 
-def add_playlist_item(pid: int, t: dict) -> bool:
+def add_playlist_item(uid: int, pid: int, t: dict) -> bool:
     with _con() as con:
-        if not con.execute("SELECT 1 FROM playlists WHERE id = ?", (pid,)).fetchone():
+        if not con.execute("SELECT 1 FROM playlists WHERE id = ? AND user_id = ?",
+                           (pid, uid)).fetchone():
             return False
         cur = con.execute(
-            "INSERT OR IGNORE INTO playlist_items (playlist_id, "
+            "INSERT OR IGNORE INTO playlist_items (playlist_id, user_id, "
             f"{', '.join(TRACK_COLS)}, added_at) "
-            f"VALUES (?, {', '.join('?' * len(TRACK_COLS))}, ?)",
-            (pid, *_params(t), time.time()),
+            f"VALUES (?, ?, {', '.join('?' * len(TRACK_COLS))}, ?)",
+            (pid, uid, *_params(t), time.time()),
         )
         return cur.rowcount > 0
 
 
-def remove_playlist_item(pid: int, vid: str) -> bool:
+def remove_playlist_item(uid: int, pid: int, vid: str) -> bool:
     with _con() as con:
         return con.execute(
-            "DELETE FROM playlist_items WHERE playlist_id = ? AND video_id = ?", (pid, vid)
-        ).rowcount > 0
-
-
-def playlists_containing(vid: str) -> list[int]:
-    with _con() as con:
-        return [r[0] for r in con.execute(
-            "SELECT playlist_id FROM playlist_items WHERE video_id = ?", (vid,))]
+            """DELETE FROM playlist_items WHERE playlist_id = ? AND video_id = ?
+               AND playlist_id IN (SELECT id FROM playlists WHERE user_id = ?)""",
+            (pid, vid, uid)).rowcount > 0

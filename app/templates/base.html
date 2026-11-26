@@ -48,6 +48,18 @@
         <p class="text-sm text-neutral-500">Create playlists from the <span class="text-neutral-300">+</span> on any track.</p>
         {% endfor %}
       </div>
+      {% if user %}
+      {% set COLORS = ['#1ed760', '#22d3ee', '#a78bfa', '#f472b6', '#fb923c', '#facc15'] %}
+      <div class="rounded-lg bg-neutral-900 p-3 flex items-center gap-3 shrink-0">
+        <span class="w-8 h-8 rounded-full flex items-center justify-center font-black text-black shrink-0"
+              style="background: {{ COLORS[user.id % COLORS|length] }}">{{ (user.display_name or user.username)[:1] | upper }}</span>
+        <span class="min-w-0 flex-1 hidden md:block truncate text-sm font-bold">{{ user.display_name or user.username }}</span>
+        <a href="/settings" class="text-neutral-400 hover:text-white shrink-0" title="Settings">{{ icon('settings', 'w-4 h-4') }}</a>
+        <form method="post" action="/logout" class="shrink-0">
+          <button class="text-neutral-400 hover:text-white" title="Sign out">{{ icon('logout', 'w-4 h-4') }}</button>
+        </form>
+      </div>
+      {% endif %}
     </aside>
 
     {# ------------------------------------------------------------- column #}

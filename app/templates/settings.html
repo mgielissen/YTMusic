@@ -1,0 +1,45 @@
+{% extends 'base.html' %}
+{% block title %}Settings — YT Music{% endblock %}
+{% block content %}
+<h1 class="text-2xl font-bold mb-6">Settings</h1>
+
+{% if msg %}
+<div class="mb-6 rounded-lg bg-spot/10 border border-spot/30 text-spot px-4 py-3 text-sm">{{ msg }}</div>
+{% endif %}
+{% if err %}
+<div class="mb-6 rounded-lg bg-red-500/10 border border-red-500/30 text-red-300 px-4 py-3 text-sm">{{ err }}</div>
+{% endif %}
+
+<div class="grid gap-4 md:grid-cols-2 max-w-3xl">
+  <section class="rounded-lg bg-neutral-900 p-5">
+    <h2 class="font-bold mb-1">Profile</h2>
+    <p class="text-sm text-neutral-400 mb-4">Signed in as <span class="text-white font-medium">{{ user.username }}</span></p>
+    <form method="post" action="/settings/profile" class="flex flex-col gap-3">
+      <label class="flex flex-col gap-1.5">
+        <span class="text-xs uppercase font-bold text-neutral-400">Display name</span>
+        <input name="display_name" type="text" maxlength="40" value="{{ user.display_name }}"
+               class="rounded-md bg-neutral-800 px-4 py-2.5 text-sm outline-none focus:ring-2 ring-spot">
+      </label>
+      <button class="self-start bg-white text-black font-bold rounded-full px-5 py-2 text-sm hover:scale-105 transition-transform">Save</button>
+    </form>
+  </section>
+
+  <section class="rounded-lg bg-neutral-900 p-5">
+    <h2 class="font-bold mb-4">Change password</h2>
+    <form method="post" action="/settings/password" class="flex flex-col gap-3">
+      <input name="old" type="password" required placeholder="Current password" autocomplete="current-password"
+             class="rounded-md bg-neutral-800 px-4 py-2.5 text-sm outline-none focus:ring-2 ring-spot">
+      <input name="new" type="password" required minlength="6" placeholder="New password" autocomplete="new-password"
+             class="rounded-md bg-neutral-800 px-4 py-2.5 text-sm outline-none focus:ring-2 ring-spot">
+      <input name="confirm" type="password" required minlength="6" placeholder="Repeat new password" autocomplete="new-password"
+             class="rounded-md bg-neutral-800 px-4 py-2.5 text-sm outline-none focus:ring-2 ring-spot">
+      <button class="self-start bg-white text-black font-bold rounded-full px-5 py-2 text-sm hover:scale-105 transition-transform">Update password</button>
+    </form>
+  </section>
+</div>
+
+<p class="text-xs text-neutral-500 mt-6 max-w-3xl">
+  Other people on this network can <a href="/register" class="underline hover:text-white">create their own account</a> —
+  liked songs, playlists and history stay strictly per user.
+</p>
+{% endblock %}

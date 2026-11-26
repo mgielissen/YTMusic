@@ -55,6 +55,7 @@
       delete opts.json;
     }
     const res = await fetch(path, opts);
+    if (res.status === 401) { window.location.assign('/login'); throw new Error('login required'); }
     if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
     return res.status === 204 ? null : res.json();
   }
