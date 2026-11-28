@@ -398,6 +398,28 @@ def api_radio(request: Request, video_id: str):
     return JSONResponse(tracks)
 
 
+@app.get("/api/tracks/{kind}/{ident}")
+def api_context_tracks(request: Request, kind: str, ident: str):
+    """Track list behind a card's play button (album / playlist / artist)."""
+    uid_of(request)  # auth enforced by middleware
+    try:
+        if kind == "album":
+            _, tracks = ytm.album_detail(ident)
+        elif kind == "playlist":
+            _, tracks = ytm.playlist_detail(ident)
+        elif kind == "artist":
+            _, tracks, _ = ytm.artist_detail(ident)
+        else:
+            raise HTTPException(404, "unknown kind")
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(502, f"Could not load {kind}: {exc}")
+    if not tracks:
+        raise HTTPException(502, "No playable tracks found")
+    return JSONResponse(tracks)
+
+
 @app.get("/api/playlists")
 def api_playlists(request: Request):
     return JSONResponse(db.list_playlists(uid_of(request)))

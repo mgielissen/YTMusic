@@ -6,7 +6,7 @@
 
 {% if hist %}
 <div class="tracks" data-tracks="history">
-  <div class="trow row-head grid-cols-[28px_minmax(0,5fr)_minmax(0,3fr)_minmax(0,1.4fr)_minmax(150px,auto)]">
+  <div class="trow row-head wide-cols">
     <div class="text-center text-xs">#</div>
     <div class="text-xs uppercase tracking-wider text-neutral-500">Title</div>
     <div class="c-album text-xs uppercase tracking-wider text-neutral-500">Album</div>
@@ -14,7 +14,7 @@
     <div class="text-right">{{ icon('queue', 'w-4 h-4 inline-block') }}</div>
   </div>
   {% for t in hist %}
-  <div class="trow group grid-cols-[28px_minmax(0,5fr)_minmax(0,3fr)_minmax(0,1.4fr)_minmax(150px,auto)]"
+  <div class="trow group wide-cols"
        data-vid="{{ t.videoId }}" data-title="{{ t.title }}" data-artist="{{ t.artist }}"
        data-album="{{ t.album }}" data-img="{{ t.image or PH }}" data-dur="{{ t.duration or '' }}"
        data-artistid="{{ t.artistId or '' }}">

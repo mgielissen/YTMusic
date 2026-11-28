@@ -40,6 +40,31 @@
   .trow.local-cols {
     @apply grid-cols-[20px_28px_minmax(0,5fr)_minmax(0,3fr)_minmax(150px,auto)];
   }
+  /* history rows: extra 'last played' column only on wide screens */
+  .trow.wide-cols {
+    @apply grid-cols-[28px_minmax(0,5fr)_minmax(0,3fr)_minmax(0,1.4fr)_minmax(150px,auto)];
+  }
+  /* below md the album / last-played columns are hidden, so collapse the grid:
+     an unfilled minmax(150px) track would squeeze the title column to nothing */
+  @media (max-width: 767px) {
+    .trow, .trow.local-cols, .trow.wide-cols {
+      @apply grid-cols-[28px_minmax(0,1fr)_auto];
+    }
+  }
+
+  /* larger invisible hit areas for small icon buttons on touch screens */
+  @media (pointer: coarse) {
+    .favbtn, .trow .js-add, .trow .js-radio, .trow .js-remove, .showall, .ctrl {
+      position: relative;
+    }
+    .favbtn::before, .trow .js-add::before, .trow .js-radio::before,
+    .trow .js-remove::before, .showall::before, .ctrl::before {
+      content: '';
+      position: absolute;
+      inset: -8px;
+    }
+  }
+
   .trow.dragging {
     @apply opacity-40;
   }

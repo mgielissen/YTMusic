@@ -55,7 +55,7 @@ The data lives in `data.db` next to `pyproject.toml` (created automatically).
 
 | Area | What you get |
 |---|---|
-| Browse | Home with browse rows from YT Music, artist / album / playlist pages; a /browse page with YT Music's moods & genre catalog (playlist grids per category) |
+| Browse | Home with browse rows from YT Music, artist / album / playlist pages; a /browse page with YT Music's moods & genre catalog (playlist grids per category); the green play button on any card starts that album / playlist / artist right away |
 | Search | Songs, videos, albums, artists, playlists — top result highlighted |
 | Player | Persistent bottom bar, queue panel, shuffle, repeat (off/all/one), seek bar, volume, Media Session (OS media keys); full-screen *Now playing* view (tap the bar's artwork) with artist link and radio start |
 | Radio | 🔘 per track (and in Now playing): builds a similar-tracks queue; autoplay keeps playing similar tracks when any queue runs out |

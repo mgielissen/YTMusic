@@ -127,6 +127,19 @@
     } catch { toast('Could not start radio'); }
   }
 
+  async function playCardContext(btn) {
+    // album / playlist / artist card: fetch its tracks and play from the top
+    const kind = btn.dataset.kind, id = btn.dataset.id;
+    const title = btn.dataset.title || kind;
+    toast(`Loading \u201c${title}\u201d\u2026`, 1500);
+    try {
+      const tracks = await api(`/api/tracks/${kind}/${encodeURIComponent(id)}`);
+      if (!tracks.length) throw new Error('no tracks');
+      setQueue(tracks, 0);
+      toast(`Playing ${kind} \u201c${title}\u201d`);
+    } catch { toast(`Could not play \u201c${title}\u201d`); }
+  }
+
   async function extendQueue() {
     // Spotify-style autoplay: when the queue runs out, queue similar tracks
     const t = S.q[S.i];
@@ -394,6 +407,16 @@
   }
 
   /* -------------------------------------------------------- global clicks */
+  // card play buttons must beat hx-boost to the click, so handle them in the
+  // capture phase and stop propagation (ctrl/cmd-click still opens the page)
+  document.addEventListener('click', (e) => {
+    const fab = e.target.closest?.('.js-card-play');
+    if (!fab || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    playCardContext(fab);
+  }, true);
+
   document.addEventListener('click', (e) => {
     const hit = (sel) => e.target.closest(sel);
 

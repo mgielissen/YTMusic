@@ -54,16 +54,25 @@
       </div>
       {% if user %}
       {% set COLORS = ['#1ed760', '#22d3ee', '#a78bfa', '#f472b6', '#fb923c', '#facc15'] %}
-      <div class="rounded-lg bg-neutral-900 p-3 flex items-center gap-3 shrink-0">
+      <div class="rounded-lg bg-neutral-900 p-3 items-center gap-3 shrink-0 hidden md:flex">
         <span class="w-8 h-8 rounded-full flex items-center justify-center font-black text-black shrink-0"
               style="background: {{ COLORS[user.id % COLORS|length] }}">{{ (user.display_name or user.username)[:1] | upper }}</span>
-        <span class="min-w-0 flex-1 hidden md:block truncate text-sm font-bold">{{ user.display_name or user.username }}</span>
+        <span class="min-w-0 flex-1 truncate text-sm font-bold">{{ user.display_name or user.username }}</span>
         {% if user.is_admin %}
-        <span class="text-spot shrink-0 hidden md:block" title="Admin">{{ icon('shield', 'w-4 h-4') }}</span>
+        <span class="text-spot shrink-0" title="Admin">{{ icon('shield', 'w-4 h-4') }}</span>
         {% endif %}
         <a href="/settings" class="text-neutral-400 hover:text-white shrink-0" title="Settings">{{ icon('settings', 'w-4 h-4') }}</a>
         <form method="post" action="/logout" class="shrink-0">
           <button class="text-neutral-400 hover:text-white" title="Sign out">{{ icon('logout', 'w-4 h-4') }}</button>
+        </form>
+      </div>
+      {# narrow sidebar: avatar opens settings, logout stacks underneath #}
+      <div class="md:hidden flex flex-col items-center gap-2 rounded-lg bg-neutral-900 py-2.5 shrink-0">
+        <a href="/settings" title="Settings"
+           class="w-8 h-8 rounded-full flex items-center justify-center font-black text-black"
+           style="background: {{ COLORS[user.id % COLORS|length] }}">{{ (user.display_name or user.username)[:1] | upper }}</a>
+        <form method="post" action="/logout">
+          <button class="text-neutral-400 hover:text-white p-1.5" title="Sign out">{{ icon('logout', 'w-4 h-4') }}</button>
         </form>
       </div>
       {% endif %}
@@ -73,7 +82,7 @@
     <div class="flex-1 min-w-0 flex flex-col gap-2">
       <header class="rounded-lg bg-neutral-900/80 backdrop-blur flex items-center gap-3 px-4 py-2 shrink-0">
         <button class="text-neutral-400 hover:text-white p-1" onclick="history.back()" title="Back">{{ icon('back', 'w-5 h-5') }}</button>
-        <form action="/search" method="get" class="flex-1 max-w-md">
+        <form action="/search" method="get" class="flex-1 min-w-0 max-w-md">
           <div class="flex items-center gap-2.5 bg-neutral-800 rounded-full px-4 py-2.5">
             <span class="text-neutral-400">{{ icon('search', 'w-4 h-4') }}</span>
             <input id="search-input" name="q" type="search" placeholder="What do you want to listen to?"

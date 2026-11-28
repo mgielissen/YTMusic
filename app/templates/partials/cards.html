@@ -13,7 +13,10 @@
 {% endif %}
   <div class="relative">
     <img src="{{ c.image or PH }}" alt="" loading="lazy" class="w-full aspect-square rounded-lg bg-neutral-800 object-cover shadow-lg">
-    <span class="fab opacity-0 group-hover:opacity-100">
+    <span class="fab opacity-0 group-hover:opacity-100 {% if c.link and not c.playable %}js-card-play{% endif %}"
+          {% if c.link and not c.playable %}data-kind="{{ c.link[0] | trim('/') }}"
+            data-id="{{ c.link[1] }}" data-title="{{ c.title }}"{% endif %}
+          title="Play">
       {{ icon('play', 'w-5 h-5') }}
     </span>
   </div>
@@ -27,7 +30,7 @@
 <section class="mb-8">
   <div class="flex items-baseline justify-between mb-3">
     <h2 class="sec-title">{{ title }}</h2>
-    {% if link_all %}<a href="{{ link_all }}" class="text-xs uppercase font-bold text-neutral-400 hover:text-white">Show all</a>{% endif %}
+    {% if link_all %}<a href="{{ link_all }}" class="showall text-xs uppercase font-bold text-neutral-400 hover:text-white">Show all</a>{% endif %}
   </div>
   <div class="cards grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-4">
     {% for c in cards %}{{ card(c) }}{% endfor %}
