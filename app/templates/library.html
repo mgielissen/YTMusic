@@ -37,7 +37,10 @@
 
 {% if history %}
 <section class="mb-4">
-  <h2 class="sec-title">Recently played</h2>
+  <div class="flex items-baseline justify-between mb-1">
+    <h2 class="sec-title">Recently played</h2>
+    <a href="/history" class="text-xs uppercase font-bold text-neutral-400 hover:text-white">Show all</a>
+  </div>
   {{ track_list(history, 'history') }}
 </section>
 {% endif %}

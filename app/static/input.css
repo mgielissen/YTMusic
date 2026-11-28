@@ -36,6 +36,9 @@
   .trow .c-album {
     @apply hidden md:block;
   }
+  .trow .c-when {
+    @apply hidden md:block;
+  }
   .trow.row-head {
     @apply border-b border-white/10 rounded-none pb-2 hover:bg-transparent;
   }

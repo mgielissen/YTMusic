@@ -107,10 +107,13 @@ def norm_track(t: dict) -> dict | None:
     artists = ", ".join(filter(None, (_text(a) for a in t.get("artists") or [])))
     if not artists:
         artists = _text(t.get("author")) or _text(t.get("podcast"))
+    aid = next((a.get("id") for a in t.get("artists") or []
+                if isinstance(a, dict) and a.get("id")), None)
     return {
         "videoId": vid,
         "title": _text(t.get("title")) or "Unknown title",
         "artist": artists or "Unknown artist",
+        "artistId": aid,
         "album": _text(t.get("album")),
         "image": _img(t.get("thumbnail") or t.get("thumbnails")),
         "duration": _seconds(t),
@@ -181,6 +184,23 @@ def norm_card(it: dict) -> dict | None:
 
 def search(q: str) -> list[dict]:
     return cached(f"search:{q.lower()}", 900, lambda: mus().search(q, limit=40) or [])
+
+
+def radio_tracks(video_id: str, limit: int = 50) -> list[dict]:
+    """Similar tracks seeded by a track — the radio / autoplay queue."""
+    def fetch():
+        try:
+            res = mus().get_watch_playlist(videoId=video_id, radio=True, limit=limit)
+        except Exception:
+            return []
+        out, seen = [], {video_id}
+        for it in (res or {}).get("tracks") or []:
+            t = norm_track(it)
+            if t and t["videoId"] not in seen:
+                seen.add(t["videoId"])
+                out.append(t)
+        return out[:limit]
+    return cached(f"radio:{video_id}", 6 * 3600, fetch)
 
 
 def search_groups(q: str) -> dict:

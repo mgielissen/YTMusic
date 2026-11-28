@@ -1,0 +1,50 @@
+{% extends 'base.html' %}
+{% from 'icons.html' import icon, PH %}
+{% block title %}Recently played — YT Music{% endblock %}
+{% block content %}
+<h1 class="text-2xl font-bold mb-6">Recently played</h1>
+
+{% if hist %}
+<div class="tracks" data-tracks="history">
+  <div class="trow row-head grid-cols-[28px_minmax(0,5fr)_minmax(0,3fr)_minmax(0,1.4fr)_minmax(150px,auto)]">
+    <div class="text-center text-xs">#</div>
+    <div class="text-xs uppercase tracking-wider text-neutral-500">Title</div>
+    <div class="c-album text-xs uppercase tracking-wider text-neutral-500">Album</div>
+    <div class="c-when text-xs uppercase tracking-wider text-neutral-500">Last played</div>
+    <div class="text-right">{{ icon('queue', 'w-4 h-4 inline-block') }}</div>
+  </div>
+  {% for t in hist %}
+  <div class="trow group grid-cols-[28px_minmax(0,5fr)_minmax(0,3fr)_minmax(0,1.4fr)_minmax(150px,auto)]"
+       data-vid="{{ t.videoId }}" data-title="{{ t.title }}" data-artist="{{ t.artist }}"
+       data-album="{{ t.album }}" data-img="{{ t.image or PH }}" data-dur="{{ t.duration or '' }}"
+       data-artistid="{{ t.artistId or '' }}">
+    <div class="flex justify-center items-center h-5 w-5 relative">
+      <span class="num text-sm">{{ loop.index }}</span>
+      <span class="eq"><i></i><i></i><i></i></span>
+      <button class="play-btn js-play items-center justify-center" title="Play">{{ icon('play', 'w-4 h-4') }}</button>
+    </div>
+    <div class="flex items-center gap-3 min-w-0">
+      <img src="{{ t.image or PH }}" alt="" loading="lazy" class="w-10 h-10 rounded bg-neutral-800 object-cover shrink-0">
+      <div class="min-w-0">
+        <div class="truncate font-medium text-white">{{ t.title }}</div>
+        <div class="truncate text-sm">{{ t.artist }}</div>
+      </div>
+    </div>
+    <div class="c-album truncate">{{ t.album }}</div>
+    <div class="c-when truncate text-sm">{{ t.played_at | ago }}{% if t.play_count > 1 %} · {{ t.play_count }} plays{% endif %}</div>
+    <div class="flex items-center justify-end gap-3">
+      <button class="favbtn js-fav {% if t.videoId in fav_ids %}on{% endif %}" data-vid="{{ t.videoId }}" title="Save to Liked Songs">
+        <span class="f-off">{{ icon('heart', 'w-4 h-4') }}</span>
+        <span class="f-on">{{ icon('heart_full', 'w-4 h-4') }}</span>
+      </button>
+      <button class="js-add hover:text-white" title="Add to playlist">{{ icon('plus', 'w-4 h-4') }}</button>
+      <button class="js-radio hidden sm:inline-flex hover:text-white" title="Start radio">{{ icon('radio', 'w-4 h-4') }}</button>
+      <span class="w-10 text-right tabular-nums text-sm">{{ t.duration | fmtdur }}</span>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% else %}
+<p class="text-neutral-500">Nothing played yet — press play on something.</p>
+{% endif %}
+{% endblock %}

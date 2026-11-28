@@ -247,6 +247,21 @@ def list_history(uid: int, limit: int = 24) -> list[dict]:
     return [_row_track(r) for r in rows]
 
 
+def list_history_full(uid: int, limit: int = 200) -> list[dict]:
+    """History rows including played_at / play_count for the history page."""
+    with _con() as con:
+        rows = con.execute(
+            f"SELECT {', '.join(TRACK_COLS)}, played_at, play_count FROM history "
+            "WHERE user_id = ? ORDER BY played_at DESC LIMIT ?", (uid, limit)).fetchall()
+    out = []
+    for r in rows:
+        t = _row_track(r)
+        t["played_at"] = r["played_at"]
+        t["play_count"] = r["play_count"]
+        out.append(t)
+    return out
+
+
 # ------------------------------------------------------------- playlists
 
 def create_playlist(uid: int, name: str) -> dict:

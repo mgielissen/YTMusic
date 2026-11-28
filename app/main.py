@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import time
 from pathlib import Path
 
 from urllib.parse import urlencode
@@ -38,7 +39,26 @@ def fmt_dur(secs) -> str:
     return f"{h}:{m:02d}:{s:02d}" if h else f"{m}:{s:02d}"
 
 
+def fmt_ago(ts) -> str:
+    """Human relative time, e.g. '3 hours ago'."""
+    try:
+        secs = max(0.0, time.time() - float(ts))
+    except (TypeError, ValueError):
+        return ""
+    if secs < 90:
+        return "just now"
+    sizes = (("minute", 60), ("hour", 3600), ("day", 86400),
+             ("week", 604800), ("month", 2592000), ("year", 31536000))
+    for i, (unit, span) in enumerate(sizes):
+        limit = sizes[i + 1][1] if i + 1 < len(sizes) else float("inf")
+        if secs < limit:
+            n = max(1, int(secs // span))
+            return f"{n} {unit}{'s' if n != 1 else ''} ago"
+    return "just now"
+
+
 templates.env.filters["fmtdur"] = fmt_dur
+templates.env.filters["ago"] = fmt_ago
 
 
 def render(request: Request, name: str, code: int = 200, **ctx):
@@ -281,6 +301,12 @@ def library(request: Request):
                   playlists=db.list_playlists(uid), history=db.list_history(uid, 30))
 
 
+@app.get("/history")
+def history_page(request: Request):
+    uid = uid_of(request)
+    return render(request, "history.html", hist=db.list_history_full(uid))
+
+
 @app.get("/playlist/{list_id}")
 def playlist_page(request: Request, list_id: str):
     try:
@@ -347,6 +373,15 @@ def api_history(request: Request, track: dict = Body(...)):
     if track.get("videoId"):
         db.record_history(uid_of(request), track)
     return {"ok": True}
+
+
+@app.get("/api/radio/{video_id}")
+def api_radio(request: Request, video_id: str):
+    uid_of(request)  # auth is enforced by middleware; touch for parity
+    tracks = ytm.radio_tracks(video_id)
+    if not tracks:
+        raise HTTPException(502, "Radio unavailable for this track")
+    return JSONResponse(tracks)
 
 
 @app.get("/api/playlists")

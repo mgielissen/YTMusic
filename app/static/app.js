@@ -15,6 +15,7 @@
     repeat: Number(localStorage.getItem(LS + 'repeat') || 0), // 0 off, 1 all, 2 one
     sleepMin: 0,
     sleepTimer: null,
+    extending: false, // radio/autoplay queue extension in flight
     fails: 0,
   };
   let order = [];   // playback order (indices into S.q)
@@ -27,7 +28,7 @@
     seek: $('#seek'), fill: $('#seek-fill'), tCur: $('#t-cur'), tDur: $('#t-dur'),
     volume: $('#volume'), queueBtn: $('#b-queue'), queuePanel: $('#queue-panel'),
     info: $('#p-info'),
-    np: $('#np'), npClose: $('#np-close'), npQueueBtn: $('#np-queue'), npImg: $('#np-img'),
+    np: $('#np'), npClose: $('#np-close'), npQueueBtn: $('#np-queue'), npRadio: $('#np-radio'), npImg: $('#np-img'),
     npNoImg: $('#np-noimg'), npTitle: $('#np-title'), npArtist: $('#np-artist'), npFav: $('#np-fav'),
     npPlay: $('#np-play'), npPlayI: $('#np-play-i'), npPauseI: $('#np-pause-i'),
     npPrev: $('#np-prev'), npNext: $('#np-next'), npShuffle: $('#np-shuffle'),
@@ -76,6 +77,7 @@
       album: d.album || '',
       image: d.img || null,
       duration: d.dur ? Number(d.dur) : null,
+      artistId: d.artistid || null,
     };
   }
 
@@ -114,6 +116,35 @@
     loadCurrent();
   }
 
+  /* ------------------------------------------------------------ radio */
+  async function startRadio(seed) {
+    if (!seed) return;
+    toast('Starting radio\u2026', 1200);
+    try {
+      const more = await api(`/api/radio/${seed.videoId}`);
+      setQueue([seed, ...more], 0);
+      toast('Radio started');
+    } catch { toast('Could not start radio'); }
+  }
+
+  async function extendQueue() {
+    // Spotify-style autoplay: when the queue runs out, queue similar tracks
+    const t = S.q[S.i];
+    if (!t || S.extending) return 0;
+    S.extending = true;
+    try {
+      const more = await api(`/api/radio/${t.videoId}`);
+      const have = new Set(S.q.map((x) => x.videoId));
+      const fresh = more.filter((x) => !have.has(x.videoId));
+      if (!fresh.length) return 0;
+      const first = S.q.length;
+      S.q.push(...fresh);
+      buildOrder();
+      renderQueue();
+      return first;
+    } catch { return 0; } finally { S.extending = false; }
+  }
+
   function loadCurrent() {
     const t = S.q[S.i];
     if (!t) return;
@@ -130,7 +161,17 @@
     const pos = order.indexOf(S.i);
     let nxt = pos + 1 < order.length ? order[pos + 1] : null;
     if (nxt === null && S.repeat === 1) nxt = order[0];
-    if (nxt === null) { audio.pause(); audio.currentTime = 0; paintSeek(); return; }
+    if (nxt === null) {
+      // queue ran out — keep the music going with similar tracks
+      extendQueue().then((first) => {
+        if (!first) { audio.pause(); audio.currentTime = 0; paintSeek(); return; }
+        const fresh = [];
+        for (let k = first; k < S.q.length; k++) fresh.push(k);
+        S.i = S.shuffle ? (order.find((x) => fresh.includes(x)) ?? fresh[0]) : fresh[0];
+        loadCurrent();
+      });
+      return;
+    }
     S.i = nxt;
     loadCurrent();
   }
@@ -164,6 +205,8 @@
     el.npNoImg.classList.toggle('hidden', !!t.image);
     el.npTitle.textContent = t.title;
     el.npArtist.textContent = t.artist;
+    el.npArtist.href = t.artistId ? `/artist/${t.artistId}`
+      : `/search?q=${encodeURIComponent(t.artist)}`;
     el.npFav.dataset.vid = t.videoId;
     el.npFav.classList.toggle('on', FAV_IDS.has(t.videoId));
     el.npTDur.textContent = el.tDur.textContent;
@@ -230,7 +273,10 @@
         </div>
         <button class="q-x text-neutral-500 hover:text-white shrink-0" title="Remove">✕</button>
       </div>`;
-    }).join('');
+    }).join('')
+      + (S.repeat === 0
+        ? '<p class="mt-3 px-2 text-xs text-neutral-500">When this runs out, similar tracks keep playing automatically.</p>'
+        : '');
   }
 
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) =>
@@ -366,6 +412,9 @@
       return;
     }
 
+    x = hit('.js-radio');
+    if (x) { startRadio(trackFromEl(x.closest('.trow') || x)); return; }
+
     x = hit('.js-fav');
     if (x) { toggleFav(x); return; }
 
@@ -473,6 +522,7 @@
   el.npPrev.addEventListener('click', prevTrack);
   el.npShuffle.addEventListener('click', toggleShuffle);
   el.npRepeat.addEventListener('click', cycleRepeat);
+  el.npRadio.addEventListener('click', () => startRadio(S.q[S.i]));
 
   const volumeInputs = document.querySelectorAll('.js-volume');
   const setVolume = (v) => {

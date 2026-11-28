@@ -27,6 +27,6 @@
 {% endif %}
 
 {{ card_grid('Your playlists', local_pls, link_all='/library') }}
-{% if history %}{{ card_grid('Recently played', history, link_all='/library') }}{% endif %}
+{% if history %}{{ card_grid('Recently played', history, link_all='/history') }}{% endif %}
 {% for row in rows %}{{ card_grid(row.title, row.cards) }}{% endfor %}
 {% endblock %}

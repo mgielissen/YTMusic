@@ -3,7 +3,8 @@
 {% macro track_row(t, num, local_pid=None) %}
 <div class="trow group"
      data-vid="{{ t.videoId }}" data-title="{{ t.title }}" data-artist="{{ t.artist }}"
-     data-album="{{ t.album }}" data-img="{{ t.image or PH }}" data-dur="{{ t.duration or '' }}">
+     data-album="{{ t.album }}" data-img="{{ t.image or PH }}" data-dur="{{ t.duration or '' }}"
+     data-artistid="{{ t.artistId or '' }}">
   <div class="flex justify-center items-center h-5 w-5 relative">
     <span class="num text-sm">{{ num }}</span>
     <span class="eq"><i></i><i></i><i></i></span>
@@ -23,6 +24,7 @@
       <span class="f-on">{{ icon('heart_full', 'w-4 h-4') }}</span>
     </button>
     <button class="js-add hover:text-white" title="Add to playlist">{{ icon('plus', 'w-4 h-4') }}</button>
+    <button class="js-radio hidden sm:inline-flex hover:text-white" title="Start radio">{{ icon('radio', 'w-4 h-4') }}</button>
     {% if local_pid %}
     <button class="js-remove hover:text-white opacity-0 group-hover:opacity-100" data-pid="{{ local_pid }}" title="Remove from playlist">{{ icon('trash', 'w-4 h-4') }}</button>
     {% endif %}
