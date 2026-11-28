@@ -434,12 +434,15 @@
   el.sleep.addEventListener('click', cycleSleep);
   el.queueBtn.addEventListener('click', toggleQueue);
 
-  el.volume.value = Number(localStorage.getItem(LS + 'volume') ?? 80);
-  audio.volume = el.volume.value / 100;
-  el.volume.addEventListener('input', () => {
-    audio.volume = el.volume.value / 100;
-    localStorage.setItem(LS + 'volume', el.volume.value);
-  });
+  const volumeInputs = document.querySelectorAll('.js-volume');
+  const setVolume = (v) => {
+    v = Math.max(0, Math.min(100, Math.round(Number(v)) || 0));
+    audio.volume = v / 100;
+    localStorage.setItem(LS + 'volume', v);
+    volumeInputs.forEach((i) => (i.value = v));
+  };
+  volumeInputs.forEach((i) => i.addEventListener('input', () => setVolume(i.value)));
+  setVolume(localStorage.getItem(LS + 'volume') ?? 80);
 
   /* ---------------------------------------------------------- media keys */
   if ('mediaSession' in navigator) {

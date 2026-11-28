@@ -88,6 +88,11 @@
     <aside id="queue-panel" class="w-80 xl:w-96 shrink-0 rounded-lg bg-neutral-900 hidden flex-col overflow-hidden">
       <div class="p-4 pb-2 font-bold">Queue</div>
       <div id="queue-list" class="flex-1 overflow-y-auto px-3 pb-4"></div>
+      <div class="shrink-0 px-4 py-3 border-t border-white/10 flex items-center gap-2">
+        <span class="text-neutral-400">{{ icon('volume', 'w-4 h-4') }}</span>
+        <input type="range" min="0" max="100" value="80" title="Volume"
+               class="js-volume flex-1 accent-white cursor-pointer">
+      </div>
     </aside>
   </div>
 
@@ -135,7 +140,7 @@
       <button id="b-queue" class="ctrl" title="Queue (q)">{{ icon('queue', 'w-4 h-4') }}</button>
       <div class="hidden sm:flex items-center gap-2 w-28">
         <span class="text-neutral-400">{{ icon('volume', 'w-4 h-4') }}</span>
-        <input id="volume" type="range" min="0" max="100" value="80" class="w-full accent-white cursor-pointer">
+        <input id="volume" type="range" min="0" max="100" value="80" class="js-volume w-full accent-white cursor-pointer">
       </div>
     </div>
   </footer>
