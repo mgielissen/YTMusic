@@ -1,0 +1,31 @@
+{% extends 'base.html' %}
+{% from 'icons.html' import icon %}
+{% from 'partials/cards.html' import card_grid with context %}
+{% block title %}Browse — YT Music{% endblock %}
+{% block content %}
+<h1 class="text-2xl font-bold mb-1">Browse</h1>
+<p class="text-sm text-neutral-400 mb-6">Moods and genres, straight from YouTube Music.</p>
+
+{% for cat, entries in cats.items() %}
+<div class="mb-4">
+  <div class="text-xs uppercase tracking-wider text-neutral-500 font-bold mb-2">{{ cat }}</div>
+  <div class="flex flex-wrap gap-2">
+    {% for e in entries %}
+    <a href="/browse?params={{ e.params | urlencode }}&label={{ e.title | urlencode }}"
+       class="px-3.5 py-1.5 rounded-full text-sm transition-colors
+              {% if params == e.params %}bg-spot text-black font-bold{% else %}bg-neutral-800 hover:bg-neutral-700 text-neutral-200{% endif %}">{{ e.title }}</a>
+    {% endfor %}
+  </div>
+</div>
+{% endfor %}
+
+{% if cards %}
+<div class="mt-8">
+  {{ card_grid(label, cards) }}
+</div>
+{% elif rows %}
+<div class="mt-8">
+  {% for row in rows %}{{ card_grid(row.title, row.cards) }}{% endfor %}
+</div>
+{% endif %}
+{% endblock %}

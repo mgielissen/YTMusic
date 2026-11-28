@@ -55,11 +55,11 @@ The data lives in `data.db` next to `pyproject.toml` (created automatically).
 
 | Area | What you get |
 |---|---|
-| Browse | Home with browse rows from YT Music, artist / album / playlist pages |
+| Browse | Home with browse rows from YT Music, artist / album / playlist pages; a /browse page with YT Music's moods & genre catalog (playlist grids per category) |
 | Search | Songs, videos, albums, artists, playlists — top result highlighted |
 | Player | Persistent bottom bar, queue panel, shuffle, repeat (off/all/one), seek bar, volume, Media Session (OS media keys); full-screen *Now playing* view (tap the bar's artwork) with artist link and radio start |
 | Radio | 🔘 per track (and in Now playing): builds a similar-tracks queue; autoplay keeps playing similar tracks when any queue runs out |
-| Library | Per-account liked songs, your own playlists (create / add / remove / delete), recently played + full history page with last-played times and play counts |
+| Library | Per-account liked songs, your own playlists (create / add / remove / delete, **drag to reorder** tracks on desktop), recently played + full history page with last-played times and play counts |
 | Accounts | First-run setup (becomes admin), sign in/out, admin-managed users, password + display name settings |
 | Extras | Sleep timer (15–120 min), toasts for unavailable tracks, auto-skip on failure |
 

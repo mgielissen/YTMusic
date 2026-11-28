@@ -44,7 +44,7 @@ def init_db() -> None:
                 user_id INTEGER NOT NULL DEFAULT 1,
                 video_id TEXT NOT NULL,
                 title TEXT DEFAULT '', artist TEXT DEFAULT '', album TEXT DEFAULT '',
-                image TEXT, duration INTEGER, added_at REAL,
+                image TEXT, duration INTEGER, added_at REAL, position REAL,
                 PRIMARY KEY (playlist_id, video_id));
             CREATE TABLE IF NOT EXISTS history (
                 video_id TEXT NOT NULL,
@@ -107,6 +107,16 @@ def _migrate(con: sqlite3.Connection) -> None:
     if con.execute("SELECT COUNT(*) FROM users").fetchone()[0] and \
             not con.execute("SELECT 1 FROM users WHERE is_admin = 1").fetchone():
         con.execute("UPDATE users SET is_admin = 1 WHERE id = (SELECT MIN(id) FROM users)")
+    # manual track order in own playlists: explicit position, seeded from add order
+    cols = {r[1] for r in con.execute("PRAGMA table_info(playlist_items)")}
+    if cols and "position" not in cols:
+        con.execute("ALTER TABLE playlist_items ADD COLUMN position REAL")
+        con.execute(
+            """UPDATE playlist_items SET position = (
+                   SELECT rn - 1 FROM (
+                       SELECT rowid AS rid,
+                              ROW_NUMBER() OVER (PARTITION BY playlist_id ORDER BY added_at) AS rn
+                   FROM playlist_items) s WHERE s.rid = playlist_items.rowid)""")
 
 
 def _params(t: dict) -> tuple:
@@ -293,7 +303,7 @@ def get_playlist_local(uid: int, pid: int) -> dict | None:
             return None
         rows = con.execute(
             f"SELECT {', '.join(TRACK_COLS)} FROM playlist_items WHERE playlist_id = ? "
-            "ORDER BY added_at", (pid,)).fetchall()
+            "ORDER BY COALESCE(position, added_at), added_at", (pid,)).fetchall()
     return {"id": p["id"], "name": p["name"], "tracks": [_row_track(r) for r in rows]}
 
 
@@ -310,11 +320,29 @@ def add_playlist_item(uid: int, pid: int, t: dict) -> bool:
             return False
         cur = con.execute(
             "INSERT OR IGNORE INTO playlist_items (playlist_id, user_id, "
-            f"{', '.join(TRACK_COLS)}, added_at) "
-            f"VALUES (?, ?, {', '.join('?' * len(TRACK_COLS))}, ?)",
-            (pid, uid, *_params(t), time.time()),
+            f"{', '.join(TRACK_COLS)}, added_at, position) "
+            f"VALUES (?, ?, {', '.join('?' * len(TRACK_COLS))}, ?, "
+            "(SELECT COALESCE(MAX(position), 0) + 1 FROM playlist_items WHERE playlist_id = ?))",
+            (pid, uid, *_params(t), time.time(), pid),
         )
         return cur.rowcount > 0
+
+
+def reorder_playlist_items(uid: int, pid: int, vids: list[str]) -> bool:
+    """Persist a manual track order; vids must be exactly the playlist's tracks."""
+    with _con() as con:
+        if not con.execute("SELECT 1 FROM playlists WHERE id = ? AND user_id = ?",
+                           (pid, uid)).fetchone():
+            return False
+        have = {r[0] for r in con.execute(
+            "SELECT video_id FROM playlist_items WHERE playlist_id = ?", (pid,))}
+        if len(vids) != len(set(vids)) or set(vids) != have:
+            return False
+        for n, vid in enumerate(vids):
+            con.execute(
+                "UPDATE playlist_items SET position = ? "
+                "WHERE playlist_id = ? AND video_id = ?", (n, pid, vid))
+        return True
 
 
 def remove_playlist_item(uid: int, pid: int, vid: str) -> bool:

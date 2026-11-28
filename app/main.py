@@ -294,6 +294,20 @@ def search(request: Request, q: str = ""):
                   top=top, grids=grids, ytm_error="")
 
 
+@app.get("/browse")
+def browse(request: Request, params: str = "", label: str = ""):
+    cats = ytm.mood_categories()
+    if params and not label:
+        for entries in cats.values():
+            if (hit := next((e for e in entries if e["params"] == params), None)):
+                label = hit["title"]
+                break
+    cards = ytm.mood_playlists(params) if params else []
+    return render(request, "browse.html", cats=cats, params=params,
+                  label=label or "Pick a mood or genre", cards=cards,
+                  rows=[] if cards else ytm.home_rows(8))
+
+
 @app.get("/library")
 def library(request: Request):
     uid = uid_of(request)
@@ -408,6 +422,14 @@ def api_add_item(request: Request, pid: int, track: dict = Body(...)):
         raise HTTPException(422, "videoId required")
     if not db.add_playlist_item(uid_of(request), pid, track):
         raise HTTPException(404, "playlist not found")
+    return {"ok": True}
+
+
+@app.post("/api/playlists/{pid:int}/reorder")
+def api_reorder(request: Request, pid: int, payload: dict = Body(...)):
+    order = payload.get("order") or []
+    if not db.reorder_playlist_items(uid_of(request), pid, order):
+        raise HTTPException(422, "order must list every track exactly once")
     return {"ok": True}
 
 

@@ -459,6 +459,55 @@
     } catch (err) { toast('Could not create playlist'); }
   });
 
+  /* ------------------------------------------- playlist drag reordering */
+  let dragRow = null;
+  const clearDropMarks = () =>
+    $$('.trow.drop-before, .trow.drop-after').forEach((r) => r.classList.remove('drop-before', 'drop-after'));
+  const endDrag = () => {
+    clearDropMarks();
+    if (dragRow) { dragRow.classList.remove('dragging'); dragRow = null; }
+  };
+
+  document.addEventListener('dragstart', (e) => {
+    const row = e.target.closest?.('.trow[draggable="true"]');
+    if (!row) return;
+    dragRow = row;
+    row.classList.add('dragging');
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', row.dataset.vid);
+  });
+  document.addEventListener('dragover', (e) => {
+    if (!dragRow) return;
+    const row = e.target.closest?.('.trow[draggable="true"]');
+    if (!row || row === dragRow || row.parentElement !== dragRow.parentElement) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    const r = row.getBoundingClientRect();
+    const before = e.clientY < r.top + r.height / 2;
+    row.classList.toggle('drop-before', before);
+    row.classList.toggle('drop-after', !before);
+  });
+  document.addEventListener('drop', async (e) => {
+    if (!dragRow) return;
+    e.preventDefault();
+    const row = e.target.closest?.('.trow[draggable="true"]');
+    const ctx = dragRow.closest('.tracks');
+    if (row && row !== dragRow && row.parentElement === dragRow.parentElement && ctx) {
+      const r = row.getBoundingClientRect();
+      const before = e.clientY < r.top + r.height / 2;
+      row.parentElement.insertBefore(dragRow, before ? row : row.nextSibling);
+      const rows = Array.from(ctx.querySelectorAll('.trow[data-vid]'));
+      rows.forEach((rw, n) => { const num = rw.querySelector('.num'); if (num) num.textContent = n + 1; });
+      try {
+        await api(`/api/playlists/${ctx.dataset.local}/reorder`,
+                  { json: { order: rows.map((rw) => rw.dataset.vid) } });
+        toast('Order saved');
+      } catch { toast('Could not save the new order'); }
+    }
+    endDrag();
+  });
+  document.addEventListener('dragend', endDrag);
+
   el.queueList.addEventListener('click', (e) => {
     const x = e.target.closest('.q-x');
     if (!x) return;

@@ -36,6 +36,19 @@
   .trow .c-album {
     @apply hidden md:block;
   }
+  /* rows in own playlists get a drag-handle column */
+  .trow.local-cols {
+    @apply grid-cols-[20px_28px_minmax(0,5fr)_minmax(0,3fr)_minmax(150px,auto)];
+  }
+  .trow.dragging {
+    @apply opacity-40;
+  }
+  .trow.drop-before {
+    @apply border-t-2 border-spot;
+  }
+  .trow.drop-after {
+    @apply border-b-2 border-spot;
+  }
   .trow .c-when {
     @apply hidden md:block;
   }

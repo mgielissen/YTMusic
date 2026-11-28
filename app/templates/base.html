@@ -34,6 +34,8 @@
           {{ icon('home', 'w-6 h-6 shrink-0') }}<span class="hidden md:block">Home</span></a>
         <a href="/search" class="side-link {% if request.url.path.startswith('/search') %}active{% endif %}">
           {{ icon('search', 'w-6 h-6 shrink-0') }}<span class="hidden md:block">Search</span></a>
+        <a href="/browse" class="side-link {% if request.url.path.startswith('/browse') %}active{% endif %}">
+          {{ icon('compass', 'w-6 h-6 shrink-0') }}<span class="hidden md:block">Browse</span></a>
         <a href="/library" class="side-link {% if request.url.path.startswith(('/library', '/local')) %}active{% endif %}">
           {{ icon('library', 'w-6 h-6 shrink-0') }}<span class="hidden md:block">Your Library</span></a>
         <a href="/history" class="side-link {% if request.url.path.startswith('/history') %}active{% endif %}">

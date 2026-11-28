@@ -221,6 +221,34 @@ def search_groups(q: str) -> dict:
     return groups
 
 
+def mood_categories() -> dict[str, list[dict]]:
+    """YT Music mood/genre catalog: {category: [{title, params}, ...]}."""
+    def fetch():
+        try:
+            res = mus().get_mood_categories() or {}
+        except Exception:
+            return {}
+        out = {}
+        for cat, lst in res.items():
+            entries = [{"title": _text(i.get("title")), "params": i["params"]}
+                       for i in lst or []
+                       if isinstance(i, dict) and i.get("params") and _text(i.get("title"))]
+            if entries:
+                out[str(cat)] = entries
+        return out
+    return cached("moods", 6 * 3600, fetch)
+
+
+def mood_playlists(params: str, limit: int = 40) -> list[dict]:
+    def fetch():
+        try:
+            res = mus().get_mood_playlists(params) or []
+        except Exception:
+            return []
+        return [c for c in (norm_card(i) for i in res) if c][:limit]
+    return cached(f"moodp:{params}", 6 * 3600, fetch)
+
+
 def home_rows(limit: int = 6) -> list[dict]:
     def fetch():
         rows = mus().get_home(limit=limit) or []

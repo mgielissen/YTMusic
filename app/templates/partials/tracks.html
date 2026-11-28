@@ -1,10 +1,15 @@
 {% from 'icons.html' import icon, PH %}
 
 {% macro track_row(t, num, local_pid=None) %}
-<div class="trow group"
+<div class="trow group {% if local_pid %}local-cols{% endif %}"
+     {% if local_pid %}draggable="true"{% endif %}
      data-vid="{{ t.videoId }}" data-title="{{ t.title }}" data-artist="{{ t.artist }}"
      data-album="{{ t.album }}" data-img="{{ t.image or PH }}" data-dur="{{ t.duration or '' }}"
      data-artistid="{{ t.artistId or '' }}">
+  {% if local_pid %}
+  <div class="hidden sm:flex items-center justify-center text-neutral-600 cursor-grab
+              active:cursor-grabbing shrink-0" title="Drag to reorder">{{ icon('drag', 'w-4 h-4') }}</div>
+  {% endif %}
   <div class="flex justify-center items-center h-5 w-5 relative">
     <span class="num text-sm">{{ num }}</span>
     <span class="eq"><i></i><i></i><i></i></span>
@@ -34,8 +39,10 @@
 {% endmacro %}
 
 {% macro track_list(tracks, context='', local_pid=None) %}
-<div class="tracks" data-tracks="{{ context }}">
-  <div class="trow row-head grid-cols-[28px_minmax(0,5fr)_minmax(0,3fr)_178px]">
+<div class="tracks {% if local_pid %}js-local-pl{% endif %}" data-tracks="{{ context }}"
+     {% if local_pid %}data-local="{{ local_pid }}"{% endif %}>
+  <div class="trow row-head {% if local_pid %}local-cols{% else %}grid-cols-[28px_minmax(0,5fr)_minmax(0,3fr)_178px]{% endif %}">
+    {% if local_pid %}<div></div>{% endif %}
     <div class="text-center text-xs">#</div>
     <div class="text-xs uppercase tracking-wider text-neutral-500">Title</div>
     <div class="c-album text-xs uppercase tracking-wider text-neutral-500">Album</div>
