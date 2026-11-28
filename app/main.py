@@ -5,6 +5,8 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
+from urllib.parse import urlencode
+
 from fastapi import Body, FastAPI, Form, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
@@ -21,7 +23,7 @@ app.mount("/static", StaticFiles(directory=str(BASE / "static")), name="static")
 
 db.init_db()
 
-PUBLIC_PATHS = {"/login", "/logout", "/register", "/offline.html", "/sw.js", "/favicon.ico"}
+PUBLIC_PATHS = {"/login", "/logout", "/offline.html", "/sw.js", "/favicon.ico"}
 
 
 def fmt_dur(secs) -> str:
@@ -90,7 +92,8 @@ def login_submit(request: Request, username: str = Form(""), password: str = For
         err, uname, password = auth.valid_credentials(username, password)
         if not err and password != password2:
             err = "Passwords do not match"
-        user = None if err else db.create_user(uname, auth.hash_password(password))
+        user = None if err else db.create_user(uname, auth.hash_password(password),
+                                               is_admin=True)
         if err or user is None:
             err = err or "That username is already taken"
             return RedirectResponse(f"/login?err={err.replace(' ', '+')}", status_code=303)
@@ -103,29 +106,11 @@ def login_submit(request: Request, username: str = Form(""), password: str = For
     return res
 
 
-@app.get("/register")
-def register_page(request: Request):
-    if auth.user_from_request(request):
-        return RedirectResponse("/settings", status_code=307)
-    return templates.TemplateResponse(
-        name="register.html", status_code=200, request=request,
-        context={"error": request.query_params.get("err") or ""})
-
-
-@app.post("/register")
-def register_submit(username: str = Form(""), display_name: str = Form(""),
-                    password: str = Form(""), password2: str = Form("")):
-    err, uname, password = auth.valid_credentials(username, password)
-    if not err and password != password2:
-        err = "Passwords do not match"
-    user = None if err else db.create_user(uname, auth.hash_password(password),
-                                           (display_name or "").strip()[:40])
-    if err or user is None:
-        err = err or "That username is already taken"
-        return RedirectResponse(f"/register?err={err.replace(' ', '+')}", status_code=303)
-    res = RedirectResponse("/", status_code=303)
-    auth.start_session(res, user["id"])
-    return res
+@app.get("/register", include_in_schema=False)
+def register_gone(request: Request):
+    """Open sign-up was replaced by admin-managed accounts."""
+    return RedirectResponse("/settings" if auth.user_from_request(request) else "/login",
+                            status_code=307)
 
 
 @app.post("/logout")
@@ -137,9 +122,75 @@ def logout():
 
 @app.get("/settings")
 def settings_page(request: Request):
+    user = auth.user_from_request(request)
     return render(request, "settings.html",
+                  users=db.list_users() if user["is_admin"] else [],
                   msg=request.query_params.get("ok") or "",
                   err=request.query_params.get("err") or "")
+
+
+def back(msg: str, kind: str = "err") -> RedirectResponse:
+    return RedirectResponse(f"/settings?{urlencode({kind: msg})}", status_code=303)
+
+
+def admin_of(request: Request) -> dict:
+    user = auth.user_from_request(request)
+    if not user["is_admin"]:
+        raise HTTPException(403, "Only admins can manage users")
+    return user
+
+
+@app.post("/settings/users")
+def admin_create_user(request: Request, username: str = Form(""),
+                      display_name: str = Form(""), password: str = Form("")):
+    admin_of(request)
+    err, uname, password = auth.valid_credentials(username, password)
+    if err:
+        return back(err)
+    user = db.create_user(uname, auth.hash_password(password),
+                          (display_name or "").strip()[:40])
+    if user is None:
+        return back(f"Username '{uname}' is already taken")
+    return back(f"User '{uname}' created — tell them their password", "ok")
+
+
+@app.post("/settings/users/{uid:int}/password")
+def admin_reset_password(request: Request, uid: int, new: str = Form("")):
+    admin_of(request)
+    target = db.get_user(uid)
+    if not target:
+        return back("That user no longer exists")
+    if len(new) < auth.MIN_PASSWORD:
+        return back(f"Password needs at least {auth.MIN_PASSWORD} characters")
+    db.set_password(uid, auth.hash_password(new))
+    return back(f"Password reset for {target['username']}", "ok")
+
+
+@app.post("/settings/users/{uid:int}/admin")
+def admin_toggle_admin(request: Request, uid: int):
+    admin = admin_of(request)
+    target = db.get_user(uid)
+    if not target:
+        return back("That user no longer exists")
+    if target["is_admin"] and db.count_admins() <= 1:
+        return back("Cannot remove admin: at least one admin must remain")
+    db.set_admin(uid, not target["is_admin"])
+    verb = "promoted to admin" if not target["is_admin"] else "no longer admin"
+    return back(f"{target['username']} is now {verb}", "ok")
+
+
+@app.post("/settings/users/{uid:int}/delete")
+def admin_delete_user(request: Request, uid: int):
+    admin = admin_of(request)
+    target = db.get_user(uid)
+    if not target:
+        return back("That user no longer exists")
+    if uid == admin["id"]:
+        return back("You cannot delete your own account")
+    if target["is_admin"] and db.count_admins() <= 1:
+        return back("Cannot delete the last admin")
+    db.delete_user(uid)
+    return back(f"Deleted {target['username']} and their library", "ok")
 
 
 @app.post("/settings/profile")

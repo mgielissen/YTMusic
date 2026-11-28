@@ -27,6 +27,7 @@ def init_db() -> None:
                 username TEXT UNIQUE NOT NULL,
                 display_name TEXT DEFAULT '',
                 pass_hash TEXT NOT NULL,
+                is_admin INTEGER NOT NULL DEFAULT 0,
                 created_at REAL);
             CREATE TABLE IF NOT EXISTS favorites (
                 video_id TEXT NOT NULL,
@@ -99,6 +100,13 @@ def _migrate(con: sqlite3.Connection) -> None:
         cols = {r[1] for r in con.execute(f"PRAGMA table_info({table})")}
         if cols and "user_id" not in cols:
             con.execute(f"ALTER TABLE {table} ADD COLUMN user_id INTEGER NOT NULL DEFAULT 1")
+    # admin flag: add column, and guarantee at least one admin (oldest user)
+    cols = {r[1] for r in con.execute("PRAGMA table_info(users)")}
+    if cols and "is_admin" not in cols:
+        con.execute("ALTER TABLE users ADD COLUMN is_admin INTEGER NOT NULL DEFAULT 0")
+    if con.execute("SELECT COUNT(*) FROM users").fetchone()[0] and \
+            not con.execute("SELECT 1 FROM users WHERE is_admin = 1").fetchone():
+        con.execute("UPDATE users SET is_admin = 1 WHERE id = (SELECT MIN(id) FROM users)")
 
 
 def _params(t: dict) -> tuple:
@@ -112,16 +120,18 @@ def _row_track(r: sqlite3.Row) -> dict:
 
 # ------------------------------------------------------------------ users
 
-def create_user(username: str, pass_hash: str, display_name: str = "") -> dict | None:
+def create_user(username: str, pass_hash: str, display_name: str = "",
+                is_admin: bool = False) -> dict | None:
     try:
         with _con() as con:
             cur = con.execute(
-                "INSERT INTO users (username, display_name, pass_hash, created_at) "
-                "VALUES (?, ?, ?, ?)",
-                (username.lower(), display_name or username, pass_hash, time.time()),
+                "INSERT INTO users (username, display_name, pass_hash, is_admin, created_at) "
+                "VALUES (?, ?, ?, ?, ?)",
+                (username.lower(), display_name or username, pass_hash,
+                 1 if is_admin else 0, time.time()),
             )
             return {"id": cur.lastrowid, "username": username.lower(),
-                    "display_name": display_name or username}
+                    "display_name": display_name or username, "is_admin": is_admin}
     except sqlite3.IntegrityError:
         return None
 
@@ -129,21 +139,47 @@ def create_user(username: str, pass_hash: str, display_name: str = "") -> dict |
 def get_user(uid: int) -> dict | None:
     with _con() as con:
         r = con.execute(
-            "SELECT id, username, display_name FROM users WHERE id = ?", (uid,)).fetchone()
+            "SELECT id, username, display_name, is_admin FROM users WHERE id = ?",
+            (uid,)).fetchone()
     return dict(r) if r else None
 
 
 def get_user_by_name(username: str) -> dict | None:
     with _con() as con:
         r = con.execute(
-            "SELECT id, username, display_name, pass_hash FROM users WHERE username = ?",
-            (username.lower(),)).fetchone()
+            "SELECT id, username, display_name, pass_hash, is_admin FROM users "
+            "WHERE username = ?", (username.lower(),)).fetchone()
     return dict(r) if r else None
+
+
+def list_users() -> list[dict]:
+    with _con() as con:
+        rows = con.execute(
+            """SELECT u.id, u.username, u.display_name, u.is_admin, u.created_at,
+                      (SELECT COUNT(*) FROM favorites f WHERE f.user_id = u.id) AS favs,
+                      (SELECT COUNT(*) FROM playlists p WHERE p.user_id = u.id) AS pls
+               FROM users u ORDER BY u.id""").fetchall()
+    return [dict(r) for r in rows]
+
+
+def delete_user(uid: int) -> bool:
+    with _con() as con:  # foreign_keys=ON cascades their whole library
+        return con.execute("DELETE FROM users WHERE id = ?", (uid,)).rowcount > 0
 
 
 def count_users() -> int:
     with _con() as con:
         return con.execute("SELECT COUNT(*) FROM users").fetchone()[0]
+
+
+def count_admins() -> int:
+    with _con() as con:
+        return con.execute("SELECT COUNT(*) FROM users WHERE is_admin = 1").fetchone()[0]
+
+
+def set_admin(uid: int, flag: bool) -> None:
+    with _con() as con:
+        con.execute("UPDATE users SET is_admin = ? WHERE id = ?", (1 if flag else 0, uid))
 
 
 def set_password(uid: int, pass_hash: str) -> None:

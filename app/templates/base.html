@@ -54,6 +54,9 @@
         <span class="w-8 h-8 rounded-full flex items-center justify-center font-black text-black shrink-0"
               style="background: {{ COLORS[user.id % COLORS|length] }}">{{ (user.display_name or user.username)[:1] | upper }}</span>
         <span class="min-w-0 flex-1 hidden md:block truncate text-sm font-bold">{{ user.display_name or user.username }}</span>
+        {% if user.is_admin %}
+        <span class="text-spot shrink-0 hidden md:block" title="Admin">{{ icon('shield', 'w-4 h-4') }}</span>
+        {% endif %}
         <a href="/settings" class="text-neutral-400 hover:text-white shrink-0" title="Settings">{{ icon('settings', 'w-4 h-4') }}</a>
         <form method="post" action="/logout" class="shrink-0">
           <button class="text-neutral-400 hover:text-white" title="Sign out">{{ icon('logout', 'w-4 h-4') }}</button>

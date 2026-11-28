@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% from 'icons.html' import icon %}
 {% block title %}Settings — YT Music{% endblock %}
 {% block content %}
 <h1 class="text-2xl font-bold mb-6">Settings</h1>
@@ -38,8 +39,74 @@
   </section>
 </div>
 
+{% if user.is_admin %}
+{% set COLORS = ['#1ed760', '#22d3ee', '#a78bfa', '#f472b6', '#fb923c', '#facc15'] %}
+<section class="rounded-lg bg-neutral-900 p-5 mt-4 max-w-3xl">
+  <h2 class="font-bold mb-1 flex items-center gap-2">{{ icon('users', 'w-5 h-5 text-spot') }} User management</h2>
+  <p class="text-sm text-neutral-400 mb-4">Only admins can create accounts — everyone else just signs in.</p>
+
+  <form method="post" action="/settings/users" class="grid gap-3 sm:grid-cols-3 mb-6">
+    <label class="flex flex-col gap-1.5">
+      <span class="text-xs uppercase font-bold text-neutral-400">Username</span>
+      <input name="username" type="text" required pattern="[a-z0-9_.\-]{2,32}" title="lowercase letters, numbers, dot, dash, underscore"
+             autocomplete="off" class="rounded-md bg-neutral-800 px-4 py-2.5 text-sm outline-none focus:ring-2 ring-spot">
+    </label>
+    <label class="flex flex-col gap-1.5">
+      <span class="text-xs uppercase font-bold text-neutral-400">Display name (optional)</span>
+      <input name="display_name" type="text" maxlength="40" autocomplete="off"
+             class="rounded-md bg-neutral-800 px-4 py-2.5 text-sm outline-none focus:ring-2 ring-spot">
+    </label>
+    <label class="flex flex-col gap-1.5">
+      <span class="text-xs uppercase font-bold text-neutral-400">Starting password</span>
+      <input name="password" type="text" required minlength="6" autocomplete="new-password"
+             class="rounded-md bg-neutral-800 px-4 py-2.5 text-sm outline-none focus:ring-2 ring-spot">
+    </label>
+    <button class="self-end bg-spot text-black font-bold rounded-full px-5 py-2 text-sm hover:scale-105 transition-transform">Create user</button>
+  </form>
+
+  <ul class="divide-y divide-neutral-800">
+    {% for u in users %}
+    <li class="py-3 flex items-center gap-3 flex-wrap">
+      <span class="w-8 h-8 rounded-full flex items-center justify-center font-black text-black shrink-0"
+            style="background: {{ COLORS[u.id % COLORS|length] }}">{{ (u.display_name or u.username)[:1] | upper }}</span>
+      <div class="min-w-0 flex-1">
+        <p class="text-sm font-bold flex items-center gap-2">
+          {{ u.display_name or u.username }}
+          {% if u.is_admin %}
+          <span class="inline-flex items-center gap-1 text-[10px] uppercase font-black text-spot">{{ icon('shield', 'w-3 h-3') }} admin</span>
+          {% endif %}
+          {% if u.id == user.id %}<span class="text-[10px] uppercase text-neutral-500">you</span>{% endif %}
+        </p>
+        <p class="text-xs text-neutral-500">@{{ u.username }} • {{ u.favs }} liked • {{ u.pls }} playlist{{ '' if u.pls == 1 else 's' }}</p>
+      </div>
+      <details class="relative">
+        <summary class="cursor-pointer list-none text-xs font-bold text-neutral-300 hover:text-white rounded-full border border-neutral-700 px-3 py-1.5 select-none">Reset password</summary>
+        <form method="post" action="/settings/users/{{ u.id }}/password"
+              class="absolute right-0 z-10 mt-2 w-64 rounded-lg bg-neutral-800 border border-neutral-700 p-3 shadow-xl">
+          <input name="new" type="text" required minlength="6" placeholder="New password" autocomplete="off"
+                 class="w-full rounded-md bg-neutral-900 px-3 py-2 text-sm outline-none focus:ring-2 ring-spot">
+          <div class="flex gap-2 mt-2">
+            <button class="bg-white text-black font-bold rounded-full px-4 py-1.5 text-xs">Set</button>
+          </div>
+        </form>
+      </details>
+      {% if u.id != user.id %}
+      <form method="post" action="/settings/users/{{ u.id }}/admin">
+        <button class="text-xs font-bold text-neutral-300 hover:text-white rounded-full border border-neutral-700 px-3 py-1.5"
+                title="{{ 'Remove admin rights' if u.is_admin else 'Make admin' }}">{{ 'Revoke admin' if u.is_admin else 'Make admin' }}</button>
+      </form>
+      <form method="post" action="/settings/users/{{ u.id }}/delete"
+            onsubmit="return confirm('Delete {{ u.username }} and their entire library?')">
+        <button class="text-neutral-400 hover:text-red-400" title="Delete user">{{ icon('trash', 'w-4 h-4') }}</button>
+      </form>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% else %}
 <p class="text-xs text-neutral-500 mt-6 max-w-3xl">
-  Other people on this network can <a href="/register" class="underline hover:text-white">create their own account</a> —
-  liked songs, playlists and history stay strictly per user.
+  Accounts are created by an admin — liked songs, playlists and history stay strictly per user.
 </p>
+{% endif %}
 {% endblock %}

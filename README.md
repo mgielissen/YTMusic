@@ -21,13 +21,15 @@ browser with HTTP Range support, so seeking works instantly.
 Everyone gets their own **liked songs, playlists and history** — search
 results and stream URLs are shared caches, so YouTube is only hit once.
 
-- First start shows a setup screen: **the first account created inherits the
-  existing library** (it becomes user id 1).
-- New people sign up via `/register` (open on a trusted LAN); passwords are
-  scrypt-hashed, sessions are HMAC-signed cookies (30 days), secret in
-  `secret.key` (gitignored).
-- Changing your password or display name: sidebar → gear icon (`/settings`).
-- Deleting a user row in SQLite cascades their whole library away.
+- First start shows a setup screen: **the first account created becomes the
+  admin**, inherits the existing library, and gets user id 1.
+- **No open sign-up** — the admin creates accounts (username + starting
+  password) under Settings → User management, can reset anyone's password,
+  grant/revoke admin, and delete users (their whole library cascades away).
+- Passwords are scrypt-hashed, sessions are HMAC-signed cookies (30 days),
+  secret in `secret.key` (gitignored). A deleted user's session dies instantly.
+- Changing your own password or display name: sidebar → gear icon (`/settings`).
+- Protections: no self-delete, and the last admin cannot be demoted or deleted.
 - If you expose the app beyond your LAN, put HTTPS in front (Caddy/Tailscale)
   so the session cookie travels encrypted.
 
@@ -57,7 +59,7 @@ The data lives in `data.db` next to `pyproject.toml` (created automatically).
 | Search | Songs, videos, albums, artists, playlists — top result highlighted |
 | Player | Persistent bottom bar, queue panel, shuffle, repeat (off/all/one), seek bar, volume, Media Session (OS media keys) |
 | Library | Per-account liked songs, your own playlists (create / add / remove / delete), recently played |
-| Accounts | First-run setup, sign in/out, open sign-up, password + display name settings |
+| Accounts | First-run setup (becomes admin), sign in/out, admin-managed users, password + display name settings |
 | Extras | Sleep timer (15–120 min), toasts for unavailable tracks, auto-skip on failure |
 
 ### Keyboard shortcuts
