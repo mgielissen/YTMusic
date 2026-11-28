@@ -444,6 +444,9 @@
     x = hit('.js-add');
     if (x) { openModal(trackFromEl(x.closest('.trow') || x)); return; }
 
+    x = hit('.js-move-up, .js-move-down');
+    if (x) { moveRow(x, x.classList.contains('js-move-up') ? -1 : 1); return; }
+
     x = hit('.js-remove');
     if (x) {
       const row = x.closest('.trow');
@@ -481,6 +484,31 @@
       await saveToPlaylist(pl.id);
     } catch (err) { toast('Could not create playlist'); }
   });
+
+  /* ------------------------------------------- touch-friendly row moving */
+  async function moveRow(btn, dir) {
+    const row = btn.closest('.trow');
+    const ctx = row?.closest('.tracks');
+    if (!row || !ctx) return;
+    const rows = Array.from(ctx.querySelectorAll('.trow[data-vid]'));
+    const i = rows.indexOf(row);
+    const j = i + dir;
+    if (j < 0 || j >= rows.length) return;
+    if (dir < 0) row.parentElement.insertBefore(row, rows[j]);
+    else row.parentElement.insertBefore(rows[j], row);
+    const after = Array.from(ctx.querySelectorAll('.trow[data-vid]'));
+    after.forEach((rw, n) => {
+      const num = rw.querySelector('.num');
+      if (num) num.textContent = n + 1;
+      rw.querySelector('.js-move-up')?.classList.toggle('invisible', n === 0);
+      rw.querySelector('.js-move-down')?.classList.toggle('invisible', n === after.length - 1);
+    });
+    try {
+      await api(`/api/playlists/${ctx.dataset.local}/reorder`,
+                { json: { order: after.map((rw) => rw.dataset.vid) } });
+      toast('Order saved');
+    } catch { toast('Could not save the new order'); }
+  }
 
   /* ------------------------------------------- playlist drag reordering */
   let dragRow = null;

@@ -54,14 +54,20 @@
 
   /* larger invisible hit areas for small icon buttons on touch screens */
   @media (pointer: coarse) {
-    .favbtn, .trow .js-add, .trow .js-radio, .trow .js-remove, .showall, .ctrl {
+    .favbtn, .trow .js-add, .trow .js-radio, .trow .js-remove, .showall, .ctrl,
+    .trow .js-move-up, .trow .js-move-down {
       position: relative;
     }
     .favbtn::before, .trow .js-add::before, .trow .js-radio::before,
-    .trow .js-remove::before, .showall::before, .ctrl::before {
+    .trow .js-remove::before, .showall::before, .ctrl::before,
+    .trow .js-move-up::before, .trow .js-move-down::before {
       content: '';
       position: absolute;
       inset: -8px;
+    }
+    /* hover-only affordances must not stay invisible on touch */
+    .trow .js-remove {
+      opacity: 1 !important;
     }
   }
 
@@ -76,6 +82,14 @@
   }
   .trow .c-when {
     @apply hidden md:block;
+  }
+  /* delete button appears on row hover (always on in the coarse-pointer block) */
+  .trow .js-remove {
+    opacity: 0;
+    transition: opacity .15s;
+  }
+  .trow:hover .js-remove {
+    opacity: 1;
   }
   .trow.row-head {
     @apply border-b border-white/10 rounded-none pb-2 hover:bg-transparent;

@@ -1,6 +1,6 @@
 {% from 'icons.html' import icon, PH %}
 
-{% macro track_row(t, num, local_pid=None) %}
+{% macro track_row(t, num, local_pid=None, total=0) %}
 <div class="trow group {% if local_pid %}local-cols{% endif %}"
      {% if local_pid %}draggable="true"{% endif %}
      data-vid="{{ t.videoId }}" data-title="{{ t.title }}" data-artist="{{ t.artist }}"
@@ -24,14 +24,16 @@
   </div>
   <div class="c-album truncate">{{ t.album }}</div>
   <div class="flex items-center justify-end gap-3">
-    <button class="favbtn js-fav {% if t.videoId in fav_ids %}on{% endif %}" data-vid="{{ t.videoId }}" title="Save to Liked Songs">
+    <button class="favbtn js-fav {% if local_pid %}hidden sm:inline-flex{% endif %} {% if t.videoId in fav_ids %}on{% endif %}" data-vid="{{ t.videoId }}" title="Save to Liked Songs">
       <span class="f-off">{{ icon('heart', 'w-4 h-4') }}</span>
       <span class="f-on">{{ icon('heart_full', 'w-4 h-4') }}</span>
     </button>
-    <button class="js-add hover:text-white" title="Add to playlist">{{ icon('plus', 'w-4 h-4') }}</button>
+    <button class="js-add {% if local_pid %}hidden sm:inline-flex{% endif %} hover:text-white" title="Add to playlist">{{ icon('plus', 'w-4 h-4') }}</button>
     <button class="js-radio hidden sm:inline-flex hover:text-white" title="Start radio">{{ icon('radio', 'w-4 h-4') }}</button>
     {% if local_pid %}
-    <button class="js-remove hover:text-white opacity-0 group-hover:opacity-100" data-pid="{{ local_pid }}" title="Remove from playlist">{{ icon('trash', 'w-4 h-4') }}</button>
+    <button class="js-move-up sm:hidden hover:text-white {% if num <= 1 %}invisible{% endif %}" title="Move up">{{ icon('up', 'w-4 h-4') }}</button>
+    <button class="js-move-down sm:hidden hover:text-white {% if total and num >= total %}invisible{% endif %}" title="Move down">{{ icon('down', 'w-4 h-4') }}</button>
+    <button class="js-remove hover:text-white" data-pid="{{ local_pid }}" title="Remove from playlist">{{ icon('trash', 'w-4 h-4') }}</button>
     {% endif %}
     <span class="w-10 text-right tabular-nums text-sm">{{ t.duration | fmtdur }}</span>
   </div>
@@ -42,12 +44,12 @@
 <div class="tracks {% if local_pid %}js-local-pl{% endif %}" data-tracks="{{ context }}"
      {% if local_pid %}data-local="{{ local_pid }}"{% endif %}>
   <div class="trow row-head {% if local_pid %}local-cols{% else %}grid-cols-[28px_minmax(0,5fr)_minmax(0,3fr)_178px]{% endif %}">
-    {% if local_pid %}<div></div>{% endif %}
+    {% if local_pid %}<div class="hidden sm:block"></div>{% endif %}
     <div class="text-center text-xs">#</div>
     <div class="text-xs uppercase tracking-wider text-neutral-500">Title</div>
     <div class="c-album text-xs uppercase tracking-wider text-neutral-500">Album</div>
     <div class="text-right">{{ icon('queue', 'w-4 h-4 inline-block') }}</div>
   </div>
-  {% for t in tracks %}{{ track_row(t, loop.index, local_pid) }}{% endfor %}
+  {% for t in tracks %}{{ track_row(t, loop.index, local_pid, tracks|length) }}{% endfor %}
 </div>
 {% endmacro %}

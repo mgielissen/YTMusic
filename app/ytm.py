@@ -59,12 +59,34 @@ def _text(x) -> str:
 
 def _img(th) -> str | None:
     if isinstance(th, dict):
-        th = th.get("thumbnails") or th.get("url")
+        th = th.get("thumbnails") or th.get("items") or th.get("url")
     if isinstance(th, str):
         return th
     if isinstance(th, list) and th:
         last = th[-1]
-        return last.get("url") if isinstance(last, dict) else None
+        if isinstance(last, dict):
+            return last.get("url")
+        return None
+    return None
+
+
+def pick_image(it: dict) -> str | None:
+    """Thumbnail for any YT Music item: real thumbnails live under different
+    keys per response shape; AI/auto items only carry musicFallbackThumbnails,
+    and plain tracks can derive the art from their videoId."""
+    for key in ("thumbnail", "thumbnails", "musicFallbackThumbnails", "items"):
+        if (img := _img(it.get(key))):
+            return img
+    for key in ("musicThumbnail", "musicResponsiveThumbnailData", "musicResponsiveThumbnail"):
+        data = it.get(key)
+        if isinstance(data, dict):
+            data = data.get("data") or data
+            for sub in ("thumbnail", "thumbnails", "musicFallbackThumbnails",
+                        "musicResponsiveThumbnailData", "image"):
+                if (img := _img(data.get(sub))):
+                    return img
+    if it.get("videoId"):
+        return f"https://i.ytimg.com/vi/{it['videoId']}/hqdefault.jpg"
     return None
 
 
@@ -115,7 +137,7 @@ def norm_track(t: dict) -> dict | None:
         "artist": artists or "Unknown artist",
         "artistId": aid,
         "album": _text(t.get("album")),
-        "image": _img(t.get("thumbnail") or t.get("thumbnails")),
+        "image": pick_image(t),
         "duration": _seconds(t),
     }
 
@@ -174,7 +196,7 @@ def norm_card(it: dict) -> dict | None:
     return {
         "title": title,
         "subtitle": sub,
-        "image": _img(it.get("thumbnail") or it.get("thumbnails")),
+        "image": pick_image(it),
         "link": link,
         "playable": playable,
     }
@@ -275,11 +297,15 @@ def album_detail(browse_id: str) -> tuple[dict, list[dict]]:
             tracks = [t for t in map(norm_track, pl.get("tracks") or []) if t]
         except Exception:
             pass
+    art = _img(data.get("thumbnails") or data.get("thumbnail"))
+    # album tracks rarely carry their own thumbnail: fall back to the album art
+    for t in tracks:
+        t["image"] = t["image"] or art
     header = {
         "title": _text(data.get("title")),
         "subtitle": _text(data.get("description")) and strip_html(data.get("description")),
         "kind": _text(data.get("type")) or "Album",
-        "image": _img(data.get("thumbnails")),
+        "image": art,
         "meta": " • ".join(filter(None, [
             _text(data.get("artists")),
             _text(data.get("year")),

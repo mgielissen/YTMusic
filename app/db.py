@@ -117,11 +117,34 @@ def _migrate(con: sqlite3.Connection) -> None:
                        SELECT rowid AS rid,
                               ROW_NUMBER() OVER (PARTITION BY playlist_id ORDER BY added_at) AS rn
                    FROM playlist_items) s WHERE s.rid = playlist_items.rowid)""")
+    # legacy playlists table: user_id was added by ALTER, so it never got the FK
+    # clause — rebuild it once so deleting a user cascades their playlists too
+    prow = con.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='playlists'").fetchone()
+    if prow and "user_id" in (prow[0] or "") and "REFERENCES" not in (prow[0] or "").upper():
+        con.execute("CREATE TABLE playlists_bak AS SELECT * FROM playlists")
+        con.execute("CREATE TABLE playlist_items_bak AS SELECT * FROM playlist_items")
+        con.execute("""CREATE TABLE playlists_new (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL DEFAULT 1 REFERENCES users(id) ON DELETE CASCADE,
+                name TEXT NOT NULL, created_at REAL)""")
+        con.execute("""INSERT INTO playlists_new (id, user_id, name, created_at)
+                       SELECT id, user_id, name, created_at FROM playlists_bak
+                       WHERE user_id IN (SELECT id FROM users)""")
+        con.execute("DROP TABLE playlists")  # implicit cascade empties playlist_items
+        con.execute("ALTER TABLE playlists_new RENAME TO playlists")
+        con.execute("""INSERT INTO playlist_items
+                       SELECT * FROM playlist_items_bak
+                       WHERE playlist_id IN (SELECT id FROM playlists)""")
+        con.execute("DROP TABLE playlists_bak")
+        con.execute("DROP TABLE playlist_items_bak")
 
 
 def _params(t: dict) -> tuple:
+    img = t.get("image")
+    if not img or str(img).startswith("data:"):
+        img = None  # never store the inline placeholder as if it were real art
     return (t.get("videoId"), t.get("title") or "", t.get("artist") or "",
-            t.get("album") or "", t.get("image"), t.get("duration"))
+            t.get("album") or "", img, t.get("duration"))
 
 
 def _row_track(r: sqlite3.Row) -> dict:
@@ -288,7 +311,8 @@ def list_playlists(uid: int) -> list[dict]:
             """SELECT p.id, p.name, p.created_at,
                       (SELECT COUNT(*) FROM playlist_items i WHERE i.playlist_id = p.id) AS n,
                       (SELECT i.image FROM playlist_items i
-                        WHERE i.playlist_id = p.id ORDER BY i.added_at DESC LIMIT 1) AS image
+                        WHERE i.playlist_id = p.id AND i.image IS NOT NULL
+                        ORDER BY COALESCE(i.position, i.added_at) LIMIT 1) AS image
                FROM playlists p WHERE p.user_id = ? ORDER BY p.created_at DESC""",
             (uid,)).fetchall()
     return [{"id": r["id"], "name": r["name"], "items": r["n"], "image": r["image"]}
