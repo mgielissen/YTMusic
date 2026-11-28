@@ -26,6 +26,13 @@
     repeat: $('#b-repeat'), repeatOne: $('#repeat-one'),
     seek: $('#seek'), fill: $('#seek-fill'), tCur: $('#t-cur'), tDur: $('#t-dur'),
     volume: $('#volume'), queueBtn: $('#b-queue'), queuePanel: $('#queue-panel'),
+    info: $('#p-info'),
+    np: $('#np'), npClose: $('#np-close'), npQueueBtn: $('#np-queue'), npImg: $('#np-img'),
+    npNoImg: $('#np-noimg'), npTitle: $('#np-title'), npArtist: $('#np-artist'), npFav: $('#np-fav'),
+    npPlay: $('#np-play'), npPlayI: $('#np-play-i'), npPauseI: $('#np-pause-i'),
+    npPrev: $('#np-prev'), npNext: $('#np-next'), npShuffle: $('#np-shuffle'),
+    npRepeat: $('#np-repeat'), npRepeatOne: $('#np-repeat-one'),
+    npSeek: $('#np-seek'), npFill: $('#np-seek-fill'), npTCur: $('#np-tcur'), npTDur: $('#np-tdur'),
     queueList: $('#queue-list'),
     sleep: $('#b-sleep'), sleepLabel: $('#sleep-label'),
     modal: $('#modal'), modalList: $('#modal-list'),
@@ -152,6 +159,14 @@
     el.fav.classList.remove('hidden');
     el.fav.classList.toggle('on', FAV_IDS.has(t.videoId));
     el.tDur.textContent = t.duration ? fmt(t.duration) : '0:00';
+    el.npImg.src = t.image || '';
+    el.npImg.classList.toggle('hidden', !t.image);
+    el.npNoImg.classList.toggle('hidden', !!t.image);
+    el.npTitle.textContent = t.title;
+    el.npArtist.textContent = t.artist;
+    el.npFav.dataset.vid = t.videoId;
+    el.npFav.classList.toggle('on', FAV_IDS.has(t.videoId));
+    el.npTDur.textContent = el.tDur.textContent;
     paintRowStates();
     if ('mediaSession' in navigator) {
       navigator.mediaSession.metadata = new MediaMetadata({
@@ -166,6 +181,8 @@
     const playing = !audio.paused;
     el.playI.classList.toggle('hidden', playing);
     el.pauseI.classList.toggle('hidden', !playing);
+    el.npPlayI.classList.toggle('hidden', playing);
+    el.npPauseI.classList.toggle('hidden', !playing);
     paintRowStates();
     if ('mediaSession' in navigator) {
       navigator.mediaSession.playbackState = playing ? 'playing' : 'paused';
@@ -182,9 +199,16 @@
 
   function paintSeek() {
     const d = audio.duration || S.q[S.i]?.duration || 0;
-    el.fill.style.width = d ? `${(audio.currentTime / d) * 100}%` : '0%';
-    el.tCur.textContent = fmt(audio.currentTime);
-    if (audio.duration) el.tDur.textContent = fmt(audio.duration);
+    const pct = d ? `${(audio.currentTime / d) * 100}%` : '0%';
+    el.fill.style.width = pct;
+    el.npFill.style.width = pct;
+    el.tCur.textContent = el.npTCur.textContent = fmt(audio.currentTime);
+    if (audio.duration) el.tDur.textContent = el.npTDur.textContent = fmt(audio.duration);
+  }
+
+  function paintShuffle() {
+    el.shuffle.classList.toggle('state-active', S.shuffle);
+    el.npShuffle.classList.toggle('state-active', S.shuffle);
   }
 
   function syncFavButtons() {
@@ -226,7 +250,7 @@
   function toggleShuffle() {
     S.shuffle = !S.shuffle;
     localStorage.setItem(LS + 'shuffle', S.shuffle ? '1' : '0');
-    el.shuffle.classList.toggle('state-active', S.shuffle);
+    paintShuffle();
     if (S.q.length) buildOrder();
     toast(S.shuffle ? 'Shuffle on' : 'Shuffle off', 1500);
   }
@@ -241,6 +265,8 @@
   function paintRepeat() {
     el.repeat.classList.toggle('state-active', S.repeat > 0);
     el.repeatOne.classList.toggle('hidden', S.repeat !== 2);
+    el.npRepeat.classList.toggle('state-active', S.repeat > 0);
+    el.npRepeatOne.classList.toggle('hidden', S.repeat !== 2);
   }
 
   function cycleSleep() {
@@ -400,15 +426,24 @@
 
   /* ------------------------------------------------------------- seekbar */
   let dragging = false;
-  function seekTo(e) {
-    const r = el.seek.getBoundingClientRect();
+  function seekTo(e, bar) {
+    const r = bar.getBoundingClientRect();
     const frac = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
     const d = audio.duration || S.q[S.i]?.duration || 0;
     if (d) { audio.currentTime = frac * d; paintSeek(); }
   }
-  el.seek.addEventListener('pointerdown', (e) => { dragging = true; el.seek.setPointerCapture(e.pointerId); seekTo(e); });
-  el.seek.addEventListener('pointermove', (e) => { if (dragging) seekTo(e); });
-  el.seek.addEventListener('pointerup', () => { dragging = false; });
+  for (const bar of [el.seek, el.npSeek]) {
+    bar.addEventListener('pointerdown', (e) => { dragging = true; bar.setPointerCapture(e.pointerId); seekTo(e, bar); });
+    bar.addEventListener('pointermove', (e) => { if (dragging) seekTo(e, bar); });
+    bar.addEventListener('pointerup', () => { dragging = false; });
+  }
+
+  /* --------------------------------------------------------- now playing */
+  const openNp = () => { if (S.q[S.i]) el.np.classList.remove('hidden'); };
+  const closeNp = () => el.np.classList.add('hidden');
+  el.info.addEventListener('click', openNp);
+  el.npClose.addEventListener('click', closeNp);
+  el.npQueueBtn.addEventListener('click', () => { closeNp(); toggleQueue(); });
 
   /* ---------------------------------------------------------- audio events */
   audio.addEventListener('play', paintPlayBtn);
@@ -433,6 +468,11 @@
   el.repeat.addEventListener('click', cycleRepeat);
   el.sleep.addEventListener('click', cycleSleep);
   el.queueBtn.addEventListener('click', toggleQueue);
+  el.npPlay.addEventListener('click', togglePlay);
+  el.npNext.addEventListener('click', () => nextTrack(true));
+  el.npPrev.addEventListener('click', prevTrack);
+  el.npShuffle.addEventListener('click', toggleShuffle);
+  el.npRepeat.addEventListener('click', cycleRepeat);
 
   const volumeInputs = document.querySelectorAll('.js-volume');
   const setVolume = (v) => {
@@ -477,6 +517,7 @@
       }
       case '/': e.preventDefault(); el.search?.focus(); el.search?.select(); break;
       case 'Escape':
+        if (!el.np.classList.contains('hidden')) { closeNp(); break; }
         if (!el.modal.classList.contains('hidden')) closeModal();
         break;
     }
@@ -494,7 +535,7 @@
 
   /* --------------------------------------------------------------- init */
   S.shuffle = localStorage.getItem(LS + 'shuffle') === '1';
-  el.shuffle.classList.toggle('state-active', S.shuffle);
+  paintShuffle();
   paintRepeat();
 
   /* ------------------------------------------------- PWA service worker */

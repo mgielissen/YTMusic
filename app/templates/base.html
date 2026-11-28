@@ -85,7 +85,8 @@
     </div>
 
     {# ---------------------------------------------------------- queue panel #}
-    <aside id="queue-panel" class="w-80 xl:w-96 shrink-0 rounded-lg bg-neutral-900 hidden flex-col overflow-hidden">
+    <aside id="queue-panel" class="w-80 xl:w-96 shrink-0 rounded-lg bg-neutral-900 hidden flex-col overflow-hidden
+                                    max-sm:fixed max-sm:inset-0 max-sm:bottom-[84px] max-sm:w-auto max-sm:z-30 max-sm:rounded-none">
       <div class="p-4 pb-2 font-bold">Queue</div>
       <div id="queue-list" class="flex-1 overflow-y-auto px-3 pb-4"></div>
       <div class="shrink-0 px-4 py-3 border-t border-white/10 flex items-center gap-2">
@@ -98,7 +99,7 @@
 
   {# --------------------------------------------------------- player footer #}
   <footer class="h-[84px] shrink-0 px-4 flex items-center gap-4 bg-black">
-    <div class="flex items-center gap-3 w-[30%] min-w-0">
+    <div class="flex items-center gap-3 w-[30%] min-w-0 cursor-pointer" id="p-info">
       <img id="p-img" src="" alt="" class="w-12 h-12 rounded bg-neutral-800 object-cover hidden shrink-0">
       <div class="min-w-0">
         <div id="p-title" class="text-sm font-medium truncate"></div>
@@ -144,6 +145,60 @@
       </div>
     </div>
   </footer>
+
+  {# ------------------------------------------------- now-playing fullscreen #}
+  <div id="np" class="fixed inset-0 z-40 hidden bg-black">
+    <div class="h-full max-w-md mx-auto flex flex-col px-5 py-4">
+      <div class="flex items-center justify-between shrink-0">
+        <button id="np-close" class="p-2 -ml-2 text-neutral-300 hover:text-white" title="Close">
+          {{ icon('close', 'w-5 h-5') }}
+        </button>
+        <span class="text-[11px] uppercase tracking-widest text-neutral-400">Now playing</span>
+        <button id="np-queue" class="p-2 -mr-2 text-neutral-300 hover:text-white" title="Queue">
+          {{ icon('queue', 'w-4 h-4') }}
+        </button>
+      </div>
+      <img id="np-img" src="" alt="" class="mt-4 w-full aspect-square mx-auto rounded-lg bg-neutral-800 object-cover shrink-0 min-h-0">
+      <div id="np-noimg" class="mt-4 w-full aspect-square mx-auto rounded-lg bg-neutral-800 shrink-0 min-h-0 flex items-center justify-center text-neutral-600">
+        {{ icon('note', 'w-20 h-20') }}
+      </div>
+      <div class="mt-5 flex items-center gap-3 shrink-0">
+        <div class="min-w-0 flex-1">
+          <div id="np-title" class="text-lg font-bold truncate"></div>
+          <div id="np-artist" class="text-sm text-neutral-400 truncate"></div>
+        </div>
+        <button id="np-fav" class="favbtn js-fav p-2 shrink-0" title="Save to Liked Songs">
+          <span class="f-off">{{ icon('heart', 'w-5 h-5') }}</span>
+          <span class="f-on">{{ icon('heart_full', 'w-5 h-5') }}</span>
+        </button>
+      </div>
+      <div class="mt-4 flex items-center gap-2 text-xs text-neutral-400 shrink-0">
+        <span id="np-tcur" class="w-10 text-right tabular-nums">0:00</span>
+        <div id="np-seek" class="flex-1 h-1.5 rounded-full bg-neutral-700 cursor-pointer">
+          <div id="np-seek-fill" class="h-full rounded-full bg-white w-0"></div>
+        </div>
+        <span id="np-tdur" class="w-10 tabular-nums">0:00</span>
+      </div>
+      <div class="mt-6 flex items-center justify-center gap-7 shrink-0">
+        <button id="np-shuffle" class="ctrl" title="Shuffle (s)">{{ icon('shuffle', 'w-5 h-5') }}</button>
+        <button id="np-prev" class="ctrl hover:scale-105 transition-transform" title="Previous (p)">{{ icon('prev', 'w-7 h-7') }}</button>
+        <button id="np-play" class="w-14 h-14 rounded-full bg-white text-black flex items-center justify-center hover:scale-105 transition-transform" title="Play / Pause (space)">
+          <span id="np-play-i">{{ icon('play', 'w-7 h-7') }}</span>
+          <span id="np-pause-i" class="hidden">{{ icon('pause', 'w-7 h-7') }}</span>
+        </button>
+        <button id="np-next" class="ctrl hover:scale-105 transition-transform" title="Next (n)">{{ icon('next', 'w-7 h-7') }}</button>
+        <button id="np-repeat" class="ctrl relative" title="Repeat (r)">
+          {{ icon('repeat', 'w-5 h-5') }}
+          <span id="np-repeat-one" class="hidden absolute -top-1.5 -right-1 text-[9px] font-bold">1</span>
+        </button>
+      </div>
+      <div class="mt-6 flex items-center gap-2 shrink-0 pb-2">
+        <span class="text-neutral-400">{{ icon('volume', 'w-4 h-4') }}</span>
+        <input id="np-volume" type="range" min="0" max="100" value="80" title="Volume"
+               class="js-volume flex-1 accent-white cursor-pointer">
+      </div>
+    </div>
+  </div>
 
   {# --------------------------------------------------------- save-to modal #}
   <div id="modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70">
