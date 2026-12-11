@@ -9,6 +9,8 @@ No ads because it never touches the YouTube *player* — the backend resolves th
 direct **audio-only stream URL** (Opus/AAC) with [yt-dlp] and proxies it to the
 browser with HTTP Range support, so seeking works instantly.
 
+![YT Music home: Recently played grid with album art, sidebar with playlists, persistent player bar playing a track](docs/screenshot.png)
+
 ## Stack
 
 - **Python**: FastAPI + Jinja2 + htmx (pages swap without losing the player),
@@ -27,7 +29,11 @@ results and stream URLs are shared caches, so YouTube is only hit once.
   password) under Settings → User management, can reset anyone's password,
   grant/revoke admin, and delete users (their whole library cascades away).
 - Passwords are scrypt-hashed, sessions are HMAC-signed cookies (30 days),
-  secret in `secret.key` (gitignored). A deleted user's session dies instantly.
+  secret in `secret.key` (gitignored). A deleted user's session dies instantly,
+  and a **password change revokes all older logins** (the device that changed
+  it stays signed in).
+- Login attempts are throttled per IP (15 failures → 5-minute pause), and
+  unknown usernames cannot be recognised from response timing.
 - Changing your own password or display name: sidebar → gear icon (`/settings`).
 - Protections: no self-delete, and the last admin cannot be demoted or deleted.
 - If you expose the app beyond your LAN, put HTTPS in front (Caddy/Tailscale)
@@ -57,7 +63,7 @@ The data lives in `data.db` next to `pyproject.toml` (created automatically).
 
 | Area | What you get |
 |---|---|
-| Browse | Home with browse rows from YT Music, artist / album / playlist pages; a /browse page with YT Music's moods & genre catalog (playlist grids per category); the green play button on any card starts that album / playlist / artist right away |
+| Browse | Home with browse rows from YT Music, artist / album / playlist pages; a /browse page with YT Music's moods & genre catalog (playlist grids per category); the green play button on any card — album, playlist, artist **or your own playlist** — starts it right away |
 | Search | Songs, videos, albums, artists, playlists — top result highlighted |
 | Player | Persistent bottom bar, queue panel, shuffle, repeat (off/all/one), seek bar, volume, Media Session (OS media keys); full-screen *Now playing* view (tap the bar's artwork) with artist link and radio start |
 | Radio | 🔘 per track (and in Now playing): builds a similar-tracks queue; autoplay keeps playing similar tracks when any queue runs out |
@@ -75,6 +81,7 @@ The data lives in `data.db` next to `pyproject.toml` (created automatically).
 | `n` / `p` (`j` / `b`) | Next / previous track |
 | `s` / `r` | Shuffle / repeat mode |
 | `q` | Toggle queue panel |
+| `f` | Reveal the playing track in the list on screen |
 | `/` | Jump to search |
 | `Esc` | Close dialog / blur input |
 
@@ -90,8 +97,10 @@ Browser ── htmx ──> FastAPI pages ── ytmusicapi ──> YouTube Musi
 
 - Stream URLs are IP-bound and expire, so they are resolved **server-side** and
   cached in memory for 3 h; the browser only ever talks to your server.
-- Search results are cached ~15 min, browse data ~30–60 min to stay friendly
-  to YouTube's rate limits.
+  Junk video ids are rejected before they ever reach YouTube or yt-dlp.
+- TTL caches keep YouTube traffic low (search 15 min, detail pages 1 h,
+  home rows 30 min, radio & mood catalog 6 h) with a bounded cache size, so
+  a long-running server does not slowly fill memory.
 
 ## Layout
 
@@ -103,7 +112,9 @@ app/
   stream.py     Range-aware audio proxy
   db.py         SQLite: users, favorites, playlists, history (all per user)
   templates/    Jinja2 + htmx templates (base holds the persistent player)
-  static/       app.js (player/queue/shortcuts) + Tailwind CSS
+  static/       app.js (player/queue/shortcuts), sw.js (PWA shell + offline),
+                Tailwind CSS
+tests/          pytest smoke tests (auth, isolation, playlist APIs, guards)
 ```
 
 ## Notes & troubleshooting
