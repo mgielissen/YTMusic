@@ -43,13 +43,15 @@ results and stream URLs are shared caches, so YouTube is only hit once.
 
 ```bash
 uv sync                          # install deps
-# build the CSS once (or add --watch while developing):
-tailwindcss -i app/static/input.css -o app/static/tailwind.css --minify
-
 uv run serve                     # http://127.0.0.1:8090
                                  # host/port: YTM_HOST=0.0.0.0 YTM_PORT=9000 uv run serve
 uv run --group dev pytest        # backend smoke tests (no network needed)
 ```
+
+The compiled Tailwind CSS (`app/static/tailwind.css`) is committed, so a
+clone just runs. Only after editing `input.css`/templates/`app.js`, rebuild
+it with the Tailwind standalone CLI ([releases], no npm) and commit the
+result: `tailwindcss -i app/static/input.css -o app/static/tailwind.css --minify`
 
 The data lives in `data.db` next to `pyproject.toml` (created automatically);
 `YTM_DATA_DIR=<dir>` moves `data.db` + `secret.key` there (the image uses that).
@@ -60,11 +62,11 @@ The data lives in `data.db` next to `pyproject.toml` (created automatically);
 docker compose up -d --build     # http://127.0.0.1:8090
 ```
 
-The image compiles the Tailwind CSS during the build (standalone CLI, no npm)
-and keeps `data.db` + `secret.key` in the `/data` volume, so they survive
-rebuilds. The port is bound to 127.0.0.1 only — put a TLS reverse proxy
-(Caddy/nginx) in front for remote use. After a `git pull`, the same command
-updates everything (`--build` re-builds the image).
+The image needs nothing but Python — the Tailwind CSS is pre-built and
+committed — and keeps `data.db` + `secret.key` in the `/data` volume, so they
+survive rebuilds. The port is bound to 127.0.0.1 only — put a TLS reverse
+proxy (Caddy/nginx) in front for remote use. After a `git pull`, the same
+command updates everything (`--build` re-builds the image).
 
 ## Features
 
@@ -128,7 +130,7 @@ app/
   static/       app.js (player/queue/shortcuts), sw.js (PWA shell + offline),
                 Tailwind CSS
 tests/          pytest smoke tests (auth, isolation, playlist APIs, guards)
-Dockerfile      multi-stage build: Tailwind assets stage -> python:slim (uv)
+Dockerfile      python:slim runtime with uv (Tailwind CSS ships pre-built)
 compose.yaml    one-command deploy: port 127.0.0.1:8090 + named /data volume
 ```
 
@@ -147,3 +149,4 @@ compose.yaml    one-command deploy: port 127.0.0.1:8090 + named /data volume
 
 [yt-dlp]: https://github.com/yt-dlp/yt-dlp
 [ytmusicapi]: https://github.com/reconhub/ytmusicapi
+[releases]: https://github.com/tailwindlabs/tailwindcss/releases

@@ -1,26 +1,11 @@
 # syntax=docker/dockerfile:1
 #
-# YT Music ad-free player — multi-stage build, no npm needed:
-#   1. assets   Tailwind CSS via the standalone CLI binary
-#   2. runtime  python:slim + uv, non-root, library/secret in /data
+# YT Music ad-free player — runtime image.
+# app/static/tailwind.css is pre-built and committed, so the build needs
+# nothing but Python (no npm, no Tailwind CLI).
+#
+#   docker build -t ytmusic .          OR:   docker compose up -d --build
 
-# ---------------------------------------------------------------- assets
-FROM debian:trixie-slim AS assets
-ARG TAILWIND_VERSION=v4.3.3
-ARG TARGETARCH
-RUN apt-get update \
- && apt-get install -y --no-install-recommends curl ca-certificates \
- && rm -rf /var/lib/apt/lists/*
-RUN curl -fsSL -o /usr/local/bin/tailwindcss \
-      "https://github.com/tailwindlabs/tailwindcss/releases/download/${TAILWIND_VERSION}/tailwindcss-linux-$([ "${TARGETARCH:-amd64}" = arm64 ] && echo arm64 || echo x64)" \
- && chmod +x /usr/local/bin/tailwindcss
-WORKDIR /src
-# @source directives: ../templates + ./app.js, relative to input.css
-COPY app/templates app/templates
-COPY app/static    app/static
-RUN tailwindcss -i app/static/input.css -o app/static/tailwind.css --minify
-
-# --------------------------------------------------------------- runtime
 FROM python:3.13-slim
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
@@ -35,7 +20,6 @@ COPY pyproject.toml uv.lock README.md ./
 RUN uv sync --frozen --no-dev --no-install-project
 
 COPY app/ ./app/
-COPY --from=assets /src/app/static/tailwind.css ./app/static/tailwind.css
 RUN uv sync --frozen --no-dev \
  && useradd --uid 1000 --create-home appuser \
  && mkdir -p /data \
