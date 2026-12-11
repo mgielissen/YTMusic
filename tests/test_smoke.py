@@ -200,3 +200,20 @@ def test_ytm_cache_stays_bounded(monkeypatch):
         assert len(ytm._cache) <= 10
     finally:
         ytm._cache.clear()
+
+
+# --------------------------------------------------------------- deploy
+
+def test_ytm_data_dir_env_moves_db_and_secret(monkeypatch):
+    # the Docker image relies on YTM_DATA_DIR=/data for its volume
+    import importlib
+    from app import db as dbmod
+    monkeypatch.setenv("YTM_DATA_DIR", "/tmp/opencode/ytm-data-test")
+    importlib.reload(dbmod)
+    try:
+        assert dbmod.DB_PATH.as_posix() == "/tmp/opencode/ytm-data-test/data.db"
+    finally:
+        monkeypatch.delenv("YTM_DATA_DIR")
+        importlib.reload(dbmod)  # restore default for the other tests
+    assert dbmod.DB_PATH.name == "data.db"
+    assert dbmod.DB_PATH.parent.name != "ytm-data-test"

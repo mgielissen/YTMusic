@@ -1,0 +1,14 @@
+services:
+  ytmusic:
+    build: .
+    image: ytmusic:latest
+    ports:
+      # host-local: put Caddy/nginx with TLS in front of this
+      - "127.0.0.1:8090:8090"
+      # expose to the world directly instead: "8090:8090" (no TLS!)
+    volumes:
+      - ytmusic-data:/data   # data.db + secret.key survive rebuilds
+    restart: unless-stopped
+
+volumes:
+  ytmusic-data:

@@ -1,0 +1,14 @@
+# never bake local state or secrets into the image
+.git
+.venv
+data.db*
+secret.key
+
+# dev-only noise
+__pycache__/
+*.py[cod]
+.pytest_cache/
+tests/
+docs/
+node_modules/
+.playwright/

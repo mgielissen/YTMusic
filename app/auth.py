@@ -8,13 +8,12 @@ import os
 import re
 import secrets
 import time
-from pathlib import Path
 
 from fastapi import Request
 
 from . import db
 
-SECRET_FILE = Path(__file__).resolve().parent.parent / "secret.key"
+SECRET_FILE = db.DATA_DIR / "secret.key"
 COOKIE = "ytm_session"
 SESSION_TTL = 30 * 86400  # 30 days
 USERNAME_RE = re.compile(r"^[a-z0-9_.-]{2,32}$")
@@ -26,6 +25,7 @@ def _secret() -> bytes:
     if SECRET_FILE.exists():
         return SECRET_FILE.read_bytes()
     key = secrets.token_bytes(32)
+    SECRET_FILE.parent.mkdir(parents=True, exist_ok=True)
     # create with 0600 from the start (write-then-chmod has a permission gap)
     try:
         fd = os.open(SECRET_FILE, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)

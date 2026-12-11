@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import contextlib
+import os
 import sqlite3
 import time
 from pathlib import Path
 
-DB_PATH = Path(__file__).resolve().parent.parent / "data.db"
+# library + secret live here; containers point YTM_DATA_DIR at a volume
+DATA_DIR = Path(os.environ.get("YTM_DATA_DIR") or Path(__file__).resolve().parent.parent)
+DB_PATH = DATA_DIR / "data.db"
 TRACK_COLS = ("video_id", "title", "artist", "album", "image", "duration")
 
 
@@ -26,6 +29,7 @@ def _con():
 
 
 def init_db() -> None:
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
     with _con() as con:
         con.execute("PRAGMA journal_mode=WAL")  # reads and a writer can overlap
         con.executescript(

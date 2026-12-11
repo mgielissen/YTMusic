@@ -51,7 +51,20 @@ uv run serve                     # http://127.0.0.1:8090
 uv run --group dev pytest        # backend smoke tests (no network needed)
 ```
 
-The data lives in `data.db` next to `pyproject.toml` (created automatically).
+The data lives in `data.db` next to `pyproject.toml` (created automatically);
+`YTM_DATA_DIR=<dir>` moves `data.db` + `secret.key` there (the image uses that).
+
+### Docker
+
+```bash
+docker compose up -d --build     # http://127.0.0.1:8090
+```
+
+The image compiles the Tailwind CSS during the build (standalone CLI, no npm)
+and keeps `data.db` + `secret.key` in the `/data` volume, so they survive
+rebuilds. The port is bound to 127.0.0.1 only — put a TLS reverse proxy
+(Caddy/nginx) in front for remote use. After a `git pull`, the same command
+updates everything (`--build` re-builds the image).
 
 ## Features
 
@@ -115,6 +128,8 @@ app/
   static/       app.js (player/queue/shortcuts), sw.js (PWA shell + offline),
                 Tailwind CSS
 tests/          pytest smoke tests (auth, isolation, playlist APIs, guards)
+Dockerfile      multi-stage build: Tailwind assets stage -> python:slim (uv)
+compose.yaml    one-command deploy: port 127.0.0.1:8090 + named /data volume
 ```
 
 ## Notes & troubleshooting
