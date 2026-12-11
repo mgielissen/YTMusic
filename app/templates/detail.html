@@ -29,6 +29,15 @@
 </div>
 {{ track_list(tracks, 'detail', header.local_id) }}
 {% else %}
-<p class="text-neutral-400">No tracks here.</p>
+<div class="flex items-center justify-between gap-5 mb-6">
+  {% if header.local_id %}
+  <p class="text-neutral-400">This playlist is empty — add songs with the <span class="font-bold text-neutral-200">+</span> next to any track.</p>
+  <button class="js-del-pl text-neutral-400 hover:text-red-400 text-sm flex items-center gap-2 shrink-0" data-pid="{{ header.local_id }}" data-name="{{ header.title }}" title="Delete playlist">
+    {{ icon('trash', 'w-4 h-4') }} Delete playlist
+  </button>
+  {% else %}
+  <p class="text-neutral-400">No tracks here.</p>
+  {% endif %}
+</div>
 {% endif %}
 {% endblock %}

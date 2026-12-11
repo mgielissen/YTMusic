@@ -86,7 +86,7 @@
     const ctx = elm.closest('.tracks') || elm.closest('.cards');
     let items = [elm];
     if (ctx) {
-      const sel = ctx.classList.contains('tracks') ? '.trow[data-vid]' : '.card.playable[data-vid]';
+      const sel = ctx.classList.contains('tracks') ? '.trow[data-vid]' : '.playable[data-vid]';
       items = Array.from(ctx.querySelectorAll(sel));
     }
     const row = elm.closest('.trow') || elm;
@@ -128,16 +128,17 @@
   }
 
   async function playCardContext(btn) {
-    // album / playlist / artist card: fetch its tracks and play from the top
+    // album / playlist / artist / own-playlist card: fetch its tracks, play from the top
     const kind = btn.dataset.kind, id = btn.dataset.id;
-    const title = btn.dataset.title || kind;
+    const label = kind === 'local' ? 'playlist' : kind;
+    const title = btn.dataset.title || label;
     toast(`Loading \u201c${title}\u201d\u2026`, 1500);
     try {
       const tracks = await api(`/api/tracks/${kind}/${encodeURIComponent(id)}`);
       if (!tracks.length) throw new Error('no tracks');
       setQueue(tracks, 0);
-      toast(`Playing ${kind} \u201c${title}\u201d`);
-    } catch { toast(`Could not play \u201c${title}\u201d`); }
+      toast(`Playing ${label} \u201c${title}\u201d`);
+    } catch (e) { toast(`Could not play \u201c${title}\u201d`); }
   }
 
   async function extendQueue() {
@@ -279,7 +280,7 @@
       const cur = i === S.i;
       return `<div class="qrow flex items-center gap-3 rounded-md px-2 py-2 text-sm ${cur ? 'bg-white/10' : 'hover:bg-white/5'}"
                 data-i="${i}">
-        <img src="${t.image || ''}" class="w-10 h-10 rounded bg-neutral-800 object-cover shrink-0 ${t.image ? '' : 'invisible'}" alt="">
+        <img src="${esc(t.image || '')}" class="w-10 h-10 rounded bg-neutral-800 object-cover shrink-0 ${t.image ? '' : 'invisible'}" alt="">
         <div class="min-w-0 flex-1">
           <div class="truncate ${cur ? 'text-spot font-medium' : 'text-white'}">${esc(t.title)}</div>
           <div class="truncate text-xs text-neutral-400">${esc(t.artist)}</div>
@@ -299,7 +300,7 @@
   function togglePlay() {
     if (!audio.src) {
       if (S.q.length) { loadCurrent(); return; }
-      const first = document.querySelector('.trow[data-vid], .card.playable[data-vid]');
+      const first = document.querySelector('.trow[data-vid], .playable[data-vid]');
       if (first) { const q = queueFrom(first); setQueue(q.tracks, q.idx); }
       return;
     }
@@ -359,7 +360,10 @@
 
   /* ------------------------------------------------------------ favorites */
   async function toggleFav(btn) {
-    const t = btn === el.fav
+    // the player-bar and now-playing hearts only carry data-vid: take the
+    // full track from the queue, otherwise we'd store "Unknown title"
+    const fromPlayer = btn === el.fav || btn === el.npFav;
+    const t = fromPlayer
       ? S.q[S.i] || { videoId: btn.dataset.vid }
       : trackFromEl(btn.closest('.trow') || btn);
     try {
@@ -486,6 +490,16 @@
   });
 
   /* ------------------------------------------- touch-friendly row moving */
+  // keep numbers + ↑↓ disabled-states in sync with the current DOM order
+  const renumberRows = (rows) => {
+    rows.forEach((rw, n) => {
+      const num = rw.querySelector('.num');
+      if (num) num.textContent = n + 1;
+      rw.querySelector('.js-move-up')?.classList.toggle('invisible', n === 0);
+      rw.querySelector('.js-move-down')?.classList.toggle('invisible', n === rows.length - 1);
+    });
+  };
+
   async function moveRow(btn, dir) {
     const row = btn.closest('.trow');
     const ctx = row?.closest('.tracks');
@@ -497,12 +511,7 @@
     if (dir < 0) row.parentElement.insertBefore(row, rows[j]);
     else row.parentElement.insertBefore(rows[j], row);
     const after = Array.from(ctx.querySelectorAll('.trow[data-vid]'));
-    after.forEach((rw, n) => {
-      const num = rw.querySelector('.num');
-      if (num) num.textContent = n + 1;
-      rw.querySelector('.js-move-up')?.classList.toggle('invisible', n === 0);
-      rw.querySelector('.js-move-down')?.classList.toggle('invisible', n === after.length - 1);
-    });
+    renumberRows(after);
     try {
       await api(`/api/playlists/${ctx.dataset.local}/reorder`,
                 { json: { order: after.map((rw) => rw.dataset.vid) } });
@@ -548,7 +557,7 @@
       const before = e.clientY < r.top + r.height / 2;
       row.parentElement.insertBefore(dragRow, before ? row : row.nextSibling);
       const rows = Array.from(ctx.querySelectorAll('.trow[data-vid]'));
-      rows.forEach((rw, n) => { const num = rw.querySelector('.num'); if (num) num.textContent = n + 1; });
+      renumberRows(rows);
       try {
         await api(`/api/playlists/${ctx.dataset.local}/reorder`,
                   { json: { order: rows.map((rw) => rw.dataset.vid) } });
@@ -600,6 +609,7 @@
   audio.addEventListener('timeupdate', paintSeek);
   audio.addEventListener('loadedmetadata', paintSeek);
   audio.addEventListener('ended', () => nextTrack(false));
+  audio.addEventListener('loadedmetadata', () => { S.fails = 0; }); // a good track resets the failure streak
   audio.addEventListener('error', () => {
     if (!audio.src || !S.q.length) return;
     S.fails++;
@@ -674,9 +684,6 @@
   });
 
   /* ----------------------------------------------- htmx lifecycle hooks */
-  document.addEventListener('htmx:configRequest', (e) => {
-    // Keep the current search box value when htmx boosts the search form
-  });
   document.addEventListener('htmx:afterSwap', () => {
     syncFavButtons();
     paintRowStates();

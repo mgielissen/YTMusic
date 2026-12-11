@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import logging
 import os
+import re
 import time
 from pathlib import Path
 
@@ -25,6 +27,31 @@ app.mount("/static", StaticFiles(directory=str(BASE / "static")), name="static")
 db.init_db()
 
 PUBLIC_PATHS = {"/login", "/logout", "/offline.html", "/sw.js", "/favicon.ico"}
+
+log = logging.getLogger("app")
+
+# real YouTube ids are exactly these characters, 11 chars long; rejecting junk
+# up front protects yt-dlp calls and the shared cache from arbitrary strings
+_VIDEO_ID = re.compile(r"[A-Za-z0-9_-]{11}")
+# browse/playlist ids (MPRE.., UC.., RDCLAK5uy_..) as found in links
+_IDENT = re.compile(r"[A-Za-z0-9_-]{1,150}")
+
+# crude per-IP login throttle: enough for honest fumbles, annoying for bots
+_LOGIN_FAILS: dict[str, list[float]] = {}
+LOGIN_MAX_FAILS = 15
+LOGIN_BLOCK = 300  # seconds a blocked IP must wait after the last failure
+
+
+def _login_blocked(ip: str) -> bool:
+    now = time.time()
+    fails = [t for t in _LOGIN_FAILS.get(ip, []) if now - t < LOGIN_BLOCK]
+    if fails:
+        _LOGIN_FAILS[ip] = fails
+    return len(fails) >= LOGIN_MAX_FAILS
+
+
+def _login_failed(ip: str) -> None:
+    _LOGIN_FAILS.setdefault(ip, []).append(time.time())
 
 
 def fmt_dur(secs) -> str:
@@ -108,6 +135,10 @@ def login_page(request: Request):
 @app.post("/login")
 def login_submit(request: Request, username: str = Form(""), password: str = Form(""),
                  password2: str = Form("")):
+    ip = request.client.host if request.client else "?"
+    if _login_blocked(ip):
+        return RedirectResponse("/login?err=Too+many+failed+attempts%2C+wait+a+bit",
+                                status_code=303)
     if db.count_users() == 0:  # first run doubles as setup
         err, uname, password = auth.valid_credentials(username, password)
         if not err and password != password2:
@@ -119,10 +150,15 @@ def login_submit(request: Request, username: str = Form(""), password: str = For
             return RedirectResponse(f"/login?err={err.replace(' ', '+')}", status_code=303)
     else:
         user = db.get_user_by_name((username or "").strip())
-        if not user or not auth.verify_password(password, user["pass_hash"]):
+        # always run scrypt (dummy hash for unknown users) so response time
+        # does not reveal which usernames exist
+        check = user["pass_hash"] if user else auth.DUMMY_HASH
+        if not user or not auth.verify_password(password, check):
+            _login_failed(ip)
             return RedirectResponse("/login?err=Wrong+username+or+password", status_code=303)
+    _LOGIN_FAILS.pop(ip, None)
     res = RedirectResponse("/", status_code=303)
-    auth.start_session(res, user["id"])
+    auth.start_session(res, user["id"], user.get("session_epoch", 0))
     return res
 
 
@@ -188,7 +224,7 @@ def admin_reset_password(request: Request, uid: int, new: str = Form("")):
 
 @app.post("/settings/users/{uid:int}/admin")
 def admin_toggle_admin(request: Request, uid: int):
-    admin = admin_of(request)
+    admin_of(request)
     target = db.get_user(uid)
     if not target:
         return back("That user no longer exists")
@@ -215,8 +251,8 @@ def admin_delete_user(request: Request, uid: int):
 
 @app.post("/settings/profile")
 def settings_profile(request: Request, display_name: str = Form("")):
-    name = (display_name or "").strip()[:40] or uid_of(request)
-    db.set_display_name(uid_of(request), name)
+    # empty means "no display name" -> templates fall back to the username
+    db.set_display_name(uid_of(request), (display_name or "").strip()[:40])
     return RedirectResponse("/settings?ok=Profile+updated", status_code=303)
 
 
@@ -232,8 +268,10 @@ def settings_password(request: Request, old: str = Form(""), new: str = Form("")
             f"/settings?err=New+password+needs+{auth.MIN_PASSWORD}+%2B+chars", status_code=303)
     if new != confirm:
         return RedirectResponse("/settings?err=New+passwords+do+not+match", status_code=303)
-    db.set_password(user["id"], auth.hash_password(new))
-    return RedirectResponse("/settings?ok=Password+changed", status_code=303)
+    epoch = db.set_password(user["id"], auth.hash_password(new))
+    res = RedirectResponse("/settings?ok=Password+changed", status_code=303)
+    auth.start_session(res, user["id"], epoch)  # keep this device signed in
+    return res
 
 
 # ----------------------------------------------------------------- pages
@@ -251,7 +289,7 @@ def home(request: Request):
     except Exception as exc:  # network hiccups shouldn't kill the page
         rows, ytm_error = [], f"YouTube Music unreachable: {exc}"
     pls = [{"title": p["name"], "subtitle": f"Playlist • {p['items']} tracks",
-            "image": p["image"], "link": (f"/local/{p['id']}", ""), "playable": None}
+            "image": p["image"], "link": ("/local/", str(p["id"])), "playable": None}
            for p in db.list_playlists(uid)]
     return render(request, "index.html", quick=track_cards(quick),
                   history=track_cards(history), rows=rows, local_pls=pls,
@@ -297,15 +335,23 @@ def search(request: Request, q: str = ""):
 @app.get("/browse")
 def browse(request: Request, params: str = "", label: str = ""):
     cats = ytm.mood_categories()
-    if params and not label:
-        for entries in cats.values():
-            if (hit := next((e for e in entries if e["params"] == params), None)):
-                label = hit["title"]
-                break
-    cards = ytm.mood_playlists(params) if params else []
+    if params:
+        # only serve params that really come from the mood catalog, so the
+        # 6 h cache cannot be polluted with arbitrary query strings
+        hit = next((e for entries in cats.values() for e in entries
+                    if e["params"] == params), None)
+        if hit:
+            label = label or hit["title"]
+        else:
+            params = ""
+    try:
+        cards = ytm.mood_playlists(params) if params else []
+        rows = [] if cards else ytm.home_rows(8)
+    except Exception as exc:
+        log.warning("browse failed: %r", exc)
+        cards, rows = [], []
     return render(request, "browse.html", cats=cats, params=params,
-                  label=label or "Pick a mood or genre", cards=cards,
-                  rows=[] if cards else ytm.home_rows(8))
+                  label=label or "Pick a mood or genre", cards=cards, rows=rows)
 
 
 @app.get("/library")
@@ -326,7 +372,8 @@ def playlist_page(request: Request, list_id: str):
     try:
         header, tracks = ytm.playlist_detail(list_id)
     except Exception as exc:
-        raise HTTPException(502, f"Could not load playlist: {exc}")
+        log.warning("playlist %s failed: %r", list_id, exc)
+        raise HTTPException(502, "Could not load this playlist from YouTube Music")
     return render(request, "detail.html", header=header, tracks=tracks,
                   back_link="/", extra_actions=[])
 
@@ -336,7 +383,8 @@ def album_page(request: Request, browse_id: str):
     try:
         header, tracks = ytm.album_detail(browse_id)
     except Exception as exc:
-        raise HTTPException(502, f"Could not load album: {exc}")
+        log.warning("album %s failed: %r", browse_id, exc)
+        raise HTTPException(502, "Could not load this album from YouTube Music")
     return render(request, "detail.html", header=header, tracks=tracks,
                   back_link="/", extra_actions=[])
 
@@ -346,7 +394,8 @@ def artist_page(request: Request, browse_id: str):
     try:
         header, songs, shelves = ytm.artist_detail(browse_id)
     except Exception as exc:
-        raise HTTPException(502, f"Could not load artist: {exc}")
+        log.warning("artist %s failed: %r", browse_id, exc)
+        raise HTTPException(502, "Could not load this artist from YouTube Music")
     return render(request, "artist.html", header=header, songs=songs, shelves=shelves)
 
 
@@ -367,6 +416,8 @@ def local_playlist_page(request: Request, pid: int):
 
 @app.get("/api/stream/{video_id}")
 def api_stream(video_id: str, request: Request):
+    if not _VIDEO_ID.fullmatch(video_id):
+        raise HTTPException(422, "invalid video id")
     return stream_mod.stream_audio(video_id, request)
 
 
@@ -375,23 +426,28 @@ def api_favorites(request: Request):
     return JSONResponse(db.list_favorites(uid_of(request)))
 
 
+def _require_video_id(track: dict) -> None:
+    if not _VIDEO_ID.fullmatch(str(track.get("videoId") or "")):
+        raise HTTPException(422, "valid videoId required")
+
+
 @app.post("/api/favorite")
 def api_favorite(request: Request, track: dict = Body(...)):
-    if not track.get("videoId"):
-        raise HTTPException(422, "videoId required")
+    _require_video_id(track)
     return {"favorited": db.toggle_favorite(uid_of(request), track)}
 
 
 @app.post("/api/history")
 def api_history(request: Request, track: dict = Body(...)):
-    if track.get("videoId"):
-        db.record_history(uid_of(request), track)
+    _require_video_id(track)
+    db.record_history(uid_of(request), track)
     return {"ok": True}
 
 
 @app.get("/api/radio/{video_id}")
 def api_radio(request: Request, video_id: str):
-    uid_of(request)  # auth is enforced by middleware; touch for parity
+    if not _VIDEO_ID.fullmatch(video_id):
+        raise HTTPException(422, "invalid video id")
     tracks = ytm.radio_tracks(video_id)
     if not tracks:
         raise HTTPException(502, "Radio unavailable for this track")
@@ -400,21 +456,28 @@ def api_radio(request: Request, video_id: str):
 
 @app.get("/api/tracks/{kind}/{ident}")
 def api_context_tracks(request: Request, kind: str, ident: str):
-    """Track list behind a card's play button (album / playlist / artist)."""
-    uid_of(request)  # auth enforced by middleware
+    """Track list behind a card's play button (album / playlist / artist / own)."""
+    uid = uid_of(request)  # auth is enforced by the middleware
+    if kind == "local":  # own playlist card on the home page
+        pl = db.get_playlist_local(uid, int(ident)) if ident.isdigit() else None
+        if not pl:
+            raise HTTPException(404, "playlist not found")
+        tracks = pl["tracks"]
+        if not tracks:
+            raise HTTPException(502, "Playlist is still empty")
+        return JSONResponse(tracks)
+    if kind not in ("album", "playlist", "artist") or not _IDENT.fullmatch(ident):
+        raise HTTPException(404, "unknown kind")
     try:
         if kind == "album":
             _, tracks = ytm.album_detail(ident)
         elif kind == "playlist":
             _, tracks = ytm.playlist_detail(ident)
-        elif kind == "artist":
-            _, tracks, _ = ytm.artist_detail(ident)
         else:
-            raise HTTPException(404, "unknown kind")
-    except HTTPException:
-        raise
+            _, tracks, _ = ytm.artist_detail(ident)
     except Exception as exc:
-        raise HTTPException(502, f"Could not load {kind}: {exc}")
+        log.warning("context %s %s failed: %r", kind, ident, exc)
+        raise HTTPException(502, f"Could not load {kind} from YouTube Music")
     if not tracks:
         raise HTTPException(502, "No playable tracks found")
     return JSONResponse(tracks)
@@ -440,8 +503,7 @@ def api_delete_playlist(request: Request, pid: int):
 
 @app.post("/api/playlists/{pid:int}/items")
 def api_add_item(request: Request, pid: int, track: dict = Body(...)):
-    if not track.get("videoId"):
-        raise HTTPException(422, "videoId required")
+    _require_video_id(track)
     if not db.add_playlist_item(uid_of(request), pid, track):
         raise HTTPException(404, "playlist not found")
     return {"ok": True}
@@ -462,10 +524,13 @@ def api_remove_item(request: Request, pid: int, video_id: str):
 
 @app.get("/api/track/{video_id}")
 def api_track(video_id: str):
+    if not _VIDEO_ID.fullmatch(video_id):
+        raise HTTPException(422, "invalid video id")
     try:
         return ytm.song_meta(video_id)
     except Exception as exc:
-        raise HTTPException(502, str(exc))
+        log.warning("track meta %s failed: %r", video_id, exc)
+        raise HTTPException(502, "Could not load track info")
 
 
 # --------------------------------------------------------------- PWA bits
@@ -493,7 +558,10 @@ async def http_exc_handler(request: Request, exc: HTTPException):
 
 def run() -> None:
     import uvicorn
-    uvicorn.run("app.main:app", host="127.0.0.1", port=8090, reload=False)
+    uvicorn.run("app.main:app",
+                host=os.environ.get("YTM_HOST", "127.0.0.1"),
+                port=int(os.environ.get("YTM_PORT", "8090")),
+                reload=False)
 
 
 if __name__ == "__main__":

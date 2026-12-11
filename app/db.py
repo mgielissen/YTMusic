@@ -2,24 +2,32 @@
 
 from __future__ import annotations
 
+import contextlib
 import sqlite3
 import time
 from pathlib import Path
 
 DB_PATH = Path(__file__).resolve().parent.parent / "data.db"
 TRACK_COLS = ("video_id", "title", "artist", "album", "image", "duration")
-_SCOPED = ("favorites", "playlists", "playlist_items", "history")
 
 
-def _con() -> sqlite3.Connection:
+@contextlib.contextmanager
+def _con():
+    """Connection that commits on success, rolls back on failure and ALWAYS
+    closes (plain `with conn` commits but never closes)."""
     con = sqlite3.connect(DB_PATH, timeout=15)
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA foreign_keys = ON")
-    return con
+    try:
+        with con:
+            yield con
+    finally:
+        con.close()
 
 
 def init_db() -> None:
     with _con() as con:
+        con.execute("PRAGMA journal_mode=WAL")  # reads and a writer can overlap
         con.executescript(
             """
             CREATE TABLE IF NOT EXISTS users (
@@ -28,6 +36,7 @@ def init_db() -> None:
                 display_name TEXT DEFAULT '',
                 pass_hash TEXT NOT NULL,
                 is_admin INTEGER NOT NULL DEFAULT 0,
+                session_epoch INTEGER NOT NULL DEFAULT 0,
                 created_at REAL);
             CREATE TABLE IF NOT EXISTS favorites (
                 video_id TEXT NOT NULL,
@@ -104,6 +113,9 @@ def _migrate(con: sqlite3.Connection) -> None:
     cols = {r[1] for r in con.execute("PRAGMA table_info(users)")}
     if cols and "is_admin" not in cols:
         con.execute("ALTER TABLE users ADD COLUMN is_admin INTEGER NOT NULL DEFAULT 0")
+    # bumped on every password change so old session cookies stop working
+    if cols and "session_epoch" not in cols:
+        con.execute("ALTER TABLE users ADD COLUMN session_epoch INTEGER NOT NULL DEFAULT 0")
     if con.execute("SELECT COUNT(*) FROM users").fetchone()[0] and \
             not con.execute("SELECT 1 FROM users WHERE is_admin = 1").fetchone():
         con.execute("UPDATE users SET is_admin = 1 WHERE id = (SELECT MIN(id) FROM users)")
@@ -121,6 +133,10 @@ def _migrate(con: sqlite3.Connection) -> None:
     # clause — rebuild it once so deleting a user cascades their playlists too
     prow = con.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='playlists'").fetchone()
     if prow and "user_id" in (prow[0] or "") and "REFERENCES" not in (prow[0] or "").upper():
+        # *_bak tables may linger from a run that died mid-migration — drop
+        # them first so this migration is re-runnable
+        con.execute("DROP TABLE IF EXISTS playlists_bak")
+        con.execute("DROP TABLE IF EXISTS playlist_items_bak")
         con.execute("CREATE TABLE playlists_bak AS SELECT * FROM playlists")
         con.execute("CREATE TABLE playlist_items_bak AS SELECT * FROM playlist_items")
         con.execute("""CREATE TABLE playlists_new (
@@ -143,8 +159,14 @@ def _params(t: dict) -> tuple:
     img = t.get("image")
     if not img or str(img).startswith("data:"):
         img = None  # never store the inline placeholder as if it were real art
-    return (t.get("videoId"), t.get("title") or "", t.get("artist") or "",
-            t.get("album") or "", img, t.get("duration"))
+    try:
+        duration = int(t.get("duration")) if t.get("duration") else None
+    except (TypeError, ValueError):
+        duration = None
+    # clip client-supplied strings: this data comes from the browser
+    return (t.get("videoId"), (t.get("title") or "")[:300],
+            (t.get("artist") or "")[:300], (t.get("album") or "")[:300],
+            img, duration)
 
 
 def _row_track(r: sqlite3.Row) -> dict:
@@ -164,7 +186,8 @@ def create_user(username: str, pass_hash: str, display_name: str = "",
                  1 if is_admin else 0, time.time()),
             )
             return {"id": cur.lastrowid, "username": username.lower(),
-                    "display_name": display_name or username, "is_admin": is_admin}
+                    "display_name": display_name or username, "is_admin": is_admin,
+                    "session_epoch": 0}
     except sqlite3.IntegrityError:
         return None
 
@@ -172,7 +195,7 @@ def create_user(username: str, pass_hash: str, display_name: str = "",
 def get_user(uid: int) -> dict | None:
     with _con() as con:
         r = con.execute(
-            "SELECT id, username, display_name, is_admin FROM users WHERE id = ?",
+            "SELECT id, username, display_name, is_admin, session_epoch FROM users WHERE id = ?",
             (uid,)).fetchone()
     return dict(r) if r else None
 
@@ -180,7 +203,7 @@ def get_user(uid: int) -> dict | None:
 def get_user_by_name(username: str) -> dict | None:
     with _con() as con:
         r = con.execute(
-            "SELECT id, username, display_name, pass_hash, is_admin FROM users "
+            "SELECT id, username, display_name, pass_hash, is_admin, session_epoch FROM users "
             "WHERE username = ?", (username.lower(),)).fetchone()
     return dict(r) if r else None
 
@@ -215,9 +238,14 @@ def set_admin(uid: int, flag: bool) -> None:
         con.execute("UPDATE users SET is_admin = ? WHERE id = ?", (1 if flag else 0, uid))
 
 
-def set_password(uid: int, pass_hash: str) -> None:
+def set_password(uid: int, pass_hash: str) -> int:
+    """Store a new hash and bump session_epoch: password changes revoke
+    every previously issued cookie (the current device re-logs in)."""
     with _con() as con:
-        con.execute("UPDATE users SET pass_hash = ? WHERE id = ?", (pass_hash, uid))
+        con.execute("UPDATE users SET pass_hash = ?, session_epoch = session_epoch + 1 "
+                    "WHERE id = ?", (pass_hash, uid))
+        return con.execute("SELECT session_epoch FROM users WHERE id = ?",
+                           (uid,)).fetchone()[0]
 
 
 def set_display_name(uid: int, name: str) -> None:

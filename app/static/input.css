@@ -66,7 +66,7 @@
       inset: -8px;
     }
     /* hover-only affordances must not stay invisible on touch */
-    .trow .js-remove {
+    .trow .js-remove, .card .js-del-pl {
       opacity: 1 !important;
     }
   }
@@ -89,6 +89,14 @@
     transition: opacity .15s;
   }
   .trow:hover .js-remove {
+    opacity: 1;
+  }
+  /* playlist-card delete on the library page: same hover-then-reveal pattern */
+  .card .js-del-pl {
+    opacity: 0;
+    transition: opacity .15s;
+  }
+  .card:hover .js-del-pl {
     opacity: 1;
   }
   .trow.row-head {

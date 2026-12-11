@@ -26,8 +26,13 @@ def _secret() -> bytes:
     if SECRET_FILE.exists():
         return SECRET_FILE.read_bytes()
     key = secrets.token_bytes(32)
-    SECRET_FILE.write_bytes(key)
-    os.chmod(SECRET_FILE, 0o600)
+    # create with 0600 from the start (write-then-chmod has a permission gap)
+    try:
+        fd = os.open(SECRET_FILE, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    except FileExistsError:  # another worker won the race
+        return SECRET_FILE.read_bytes()
+    with os.fdopen(fd, "wb") as f:
+        f.write(key)
     return key
 
 
@@ -56,25 +61,30 @@ def verify_password(password: str, stored: str) -> bool:
 
 # -------------------------------------------------------------- sessions
 
-def _sign(uid: int, expires: float) -> str:
-    payload = f"{uid}|{int(expires)}"
+# verified when a login name does not exist, so "unknown user" cannot answer
+# faster than "wrong password" (no user enumeration via response timing)
+DUMMY_HASH = hash_password(secrets.token_hex(16))
+
+
+def _sign(uid: int, expires: float, epoch: int) -> str:
+    payload = f"{uid}|{int(expires)}|{int(epoch)}"
     mac = hmac.new(_secret(), payload.encode(), hashlib.sha256).hexdigest()[:32]
     return f"{payload}|{mac}"
 
 
-def _unsign(value: str) -> int | None:
+def _unsign(value: str) -> tuple[int, int] | None:
     try:
-        uid_s, exp_s, mac = value.split("|")
+        uid_s, exp_s, epoch_s, mac = value.split("|")
     except ValueError:
         return None
-    payload = f"{uid_s}|{exp_s}"
+    payload = f"{uid_s}|{exp_s}|{epoch_s}"
     want = hmac.new(_secret(), payload.encode(), hashlib.sha256).hexdigest()[:32]
     if not hmac.compare_digest(mac, want):
         return None
     try:
         if int(exp_s) < time.time():
             return None
-        return int(uid_s)
+        return int(uid_s), int(epoch_s)
     except ValueError:
         return None
 
@@ -86,17 +96,20 @@ def user_from_request(request: Request) -> dict | None:
     cookie = request.cookies.get(COOKIE)
     if not cookie:
         return None
-    uid = _unsign(cookie)
-    if uid is None:
+    got = _unsign(cookie)
+    if got is None:
         return None
+    uid, epoch = got
     user = db.get_user(uid)
-    if user:
+    # session_epoch mismatch => password was changed since this cookie was made
+    if user and int(user.get("session_epoch") or 0) == epoch:
         request.state.user = user
-    return user
+        return user
+    return None
 
 
-def start_session(response, uid: int) -> None:
-    response.set_cookie(COOKIE, _sign(uid, time.time() + SESSION_TTL),
+def start_session(response, uid: int, epoch: int = 0) -> None:
+    response.set_cookie(COOKIE, _sign(uid, time.time() + SESSION_TTL, epoch),
                         max_age=SESSION_TTL, path="/", httponly=True,
                         samesite="lax")
 

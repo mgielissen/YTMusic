@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import urllib.error
 import urllib.request
-from urllib.parse import quote
 
 from fastapi import Request
 from fastapi.responses import Response, StreamingResponse
@@ -17,7 +16,9 @@ from fastapi.responses import Response, StreamingResponse
 from . import ytm
 
 UA = ("Mozilla/5.0 (X11; Linux x86_64; rv:132.0) Gecko/20100101 Firefox/132.0")
-HOP_HEADERS = {"connection", "transfer-encoding", "keep-alive", "content-disposition"}
+# the only upstream headers worth relaying; hop-by-hop headers (connection,
+# transfer-encoding, ...) must never be copied
+RELAY = ("content-length", "content-range", "accept-ranges", "content-type")
 
 
 def _chunks(resp, size: int = 65536):
@@ -43,14 +44,10 @@ def stream_audio(video_id: str, request: Request) -> Response:
     try:
         resp = urllib.request.urlopen(req, timeout=30)
     except urllib.error.HTTPError as exc:
-        headers = {k: v for k, v in
-                   ((h, exc.headers.get(h)) for h in ("content-length", "content-range", "accept-ranges"))
-                   if v and k not in HOP_HEADERS}
+        headers = {k: v for k in RELAY
+                   if k != "content-type" and (v := exc.headers.get(k))}
         return Response(status_code=exc.code, headers=headers)
-    headers = {k: v for k, v in
-               ((h, resp.headers.get(h)) for h in
-                ("content-length", "content-range", "accept-ranges", "content-type"))
-               if v and k not in HOP_HEADERS}
+    headers = {k: v for k in RELAY if (v := resp.headers.get(k))}
     headers["Cache-Control"] = "no-store"
     headers["Accept-Ranges"] = "bytes"
     media = resp.headers.get("content-type") or "audio/mp4"

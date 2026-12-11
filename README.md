@@ -41,6 +41,8 @@ uv sync                          # install deps
 tailwindcss -i app/static/input.css -o app/static/tailwind.css --minify
 
 uv run serve                     # http://127.0.0.1:8090
+                                 # host/port: YTM_HOST=0.0.0.0 YTM_PORT=9000 uv run serve
+uv run --group dev pytest        # backend smoke tests (no network needed)
 ```
 
 The data lives in `data.db` next to `pyproject.toml` (created automatically).

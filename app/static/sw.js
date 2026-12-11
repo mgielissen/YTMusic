@@ -48,15 +48,10 @@ async function networkOnly(req) {
 
 async function networkFirst(req) {
   try {
-    const res = await fetch(req);
-    if (res.ok && req.mode === 'navigate') {
-      const c = await caches.open(VERSION);
-      c.put('/offline.html', res.clone());               // warm offline page with a real view
-    }
-    return res;
+    return await fetch(req);
   } catch (err) {
-    const cached = await caches.match(req);
-    if (cached) return cached;
+    // only the static offline page is ever cached for navigations: a cached
+    // "real view" would carry one account's library into another's session
     const offline = await caches.match('/offline.html');
     return offline || new Response('You are offline.', { status: 503, headers: { 'Content-Type': 'text/html' } });
   }

@@ -12,6 +12,21 @@ from ytmusicapi import YTMusic
 _mus: YTMusic | None = None
 _lock = Lock()
 _cache: dict[str, tuple[float, object]] = {}
+_CACHE_MAX = 400  # hard ceiling: unique keys may come from user-driven traffic
+
+
+def _store(key: str, expire: float, val) -> None:
+    """Bound the TTL cache: drop expired entries first, then the ones that
+    expire soonest."""
+    if len(_cache) >= _CACHE_MAX:
+        now = time.time()
+        for k in [k for k, (exp, _) in _cache.items() if exp <= now]:
+            _cache.pop(k, None)
+        if len(_cache) >= _CACHE_MAX:
+            victims = len(_cache) - _CACHE_MAX + 1
+            for k, _ in sorted(_cache.items(), key=lambda kv: kv[1][0])[:victims]:
+                _cache.pop(k, None)
+    _cache[key] = (expire, val)
 
 
 def mus() -> YTMusic:
@@ -29,7 +44,7 @@ def cached(key: str, ttl: float, fn):
     if hit and hit[0] > now:
         return hit[1]
     val = fn()
-    _cache[key] = (now + ttl, val)
+    _store(key, now + ttl, val)
     return val
 
 
@@ -402,10 +417,10 @@ def get_stream(video_id: str) -> str:
     try:
         url = _resolve_stream(video_id)
     except LookupError:
-        _cache[key] = (time.time() + 300, None)
+        _store(key, time.time() + 300, None)
         raise
     ttl = 3 * 3600  # signed URLs stay valid for ~6 h; refresh well before
-    _cache[key] = (time.time() + ttl, url)
+    _store(key, time.time() + ttl, url)
     return url
 
 

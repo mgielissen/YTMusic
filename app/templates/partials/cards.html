@@ -41,7 +41,7 @@
 
 {% macro tile(c) %}
 {% if c.playable %}
-<div class="tile js-play group"
+<div class="tile playable js-play group"
      data-vid="{{ c.playable.videoId }}" data-title="{{ c.playable.title }}"
      data-artist="{{ c.playable.artist }}" data-album="{{ c.playable.album }}"
      data-img="{{ c.playable.image or PH }}" data-dur="{{ c.playable.duration or '' }}">
